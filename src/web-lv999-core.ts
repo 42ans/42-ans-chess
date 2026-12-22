@@ -73,10 +73,22 @@ export type WebLv999Support =
   | { eligible: false; notice: string };
 
 export const WEB_LV999_UNSUPPORTED_MESSAGE =
-  '当前浏览器不支持 Lv999 完整网页引擎所需的多线程 WebAssembly，请使用新版桌面 Chrome 或 Edge，或改用 Lv1–Lv8。';
+  '当前浏览器版本不支持展开 Lv999 所需的多线程引擎，请使用新版桌面 Chrome 或 Edge，或改用 Lv1–Lv8';
 
 export const WEB_LV999_LOAD_FAILED_MESSAGE =
-  'Lv999 完整网页引擎加载失败，请检查网络后刷新页面重试，或改用 Lv1–Lv8。';
+  'Lv999 展开失败，请检查网络后刷新页面重试，或改用 Lv1–Lv8';
+
+export const WEB_LV999_DEVICE_UNSUPPORTED_MESSAGE =
+  '当前设备性能不支持展开 Lv999，请改用 Lv1–Lv8';
+
+export const WEB_LV999_CPU_UNSUPPORTED_MESSAGE =
+  '当前浏览器逻辑处理器不足，不支持展开 Lv999，请改用 Lv1–Lv8';
+
+export const WEB_LV999_PERFORMANCE_UNKNOWN_MESSAGE =
+  '当前浏览器无法检测设备性能，请改用 Lv1–Lv8';
+
+export const WEB_LV999_LOAD_TIMEOUT_MESSAGE =
+  'Lv999 展开超时，请检查网络后刷新页面重试';
 
 /**
  * Check the resources a browser exposes before downloading the 95 MB engine.
@@ -97,23 +109,14 @@ export function checkWebLv999Support(environment: WebLv999Environment): WebLv999
     ? Math.floor(environment.logicalProcessors)
     : 0;
   if (processors < WEB_LV999_HARDWARE_REQUIREMENT.minLogicalProcessors) {
-    return {
-      eligible: false,
-      notice: `当前浏览器仅报告 ${processors} 个逻辑处理器，Lv999 完整网页引擎需要至少 ${WEB_LV999_HARDWARE_REQUIREMENT.minLogicalProcessors} 个。请改用 Lv1–Lv8。`,
-    };
+    return { eligible: false, notice: WEB_LV999_CPU_UNSUPPORTED_MESSAGE };
   }
 
   if (environment.deviceMemoryGiB === null) {
-    return {
-      eligible: false,
-      notice: `当前浏览器无法确认是否具备 Lv999 完整网页引擎所需的 ${WEB_LV999_HARDWARE_REQUIREMENT.minMemoryGiB} GiB 内存。请使用新版桌面 Chrome 或 Edge，或改用 Lv1–Lv8。`,
-    };
+    return { eligible: false, notice: WEB_LV999_PERFORMANCE_UNKNOWN_MESSAGE };
   }
   if (environment.deviceMemoryGiB < WEB_LV999_HARDWARE_REQUIREMENT.minMemoryGiB) {
-    return {
-      eligible: false,
-      notice: `当前浏览器报告的内存低于 Lv999 完整网页引擎所需的 ${WEB_LV999_HARDWARE_REQUIREMENT.minMemoryGiB} GiB。请关闭占用内存的标签页后重试，或改用 Lv1–Lv8。`,
-    };
+    return { eligible: false, notice: WEB_LV999_DEVICE_UNSUPPORTED_MESSAGE };
   }
   return { eligible: true };
 }

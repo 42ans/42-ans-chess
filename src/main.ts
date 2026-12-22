@@ -37,6 +37,8 @@ import {
 } from './ground-animation';
 import {
   LV999_BACKEND_UNAVAILABLE_MESSAGE,
+  LV999_EXPANDING_MESSAGE,
+  LV999_READY_MESSAGE,
   lv999WebLoadingMessage,
   lv999NoticeFor,
 } from './lv999-notice';
@@ -49,7 +51,7 @@ import { promotionOverlayLayout, type PromotionRole } from './promotion-ui';
 import { reconcileLv999Fog, toggleFogChoice } from './setup-fog';
 import { SETUP_REQUIRED_MESSAGE, canDismissSetup } from './setup-dialog';
 import { StockfishEngine, isAiLevel, type AiLevel, type StockfishMoveResult } from './stockfish';
-import { WEB_LV999_CONFIG, WebLv999Engine, webLv999FailureMessage } from './web-lv999';
+import { WebLv999Engine, webLv999FailureMessage } from './web-lv999';
 
 type Side = ChessColor;
 type TerminalKind = 'playing' | 'checkmate' | 'stalemate' | 'draw' | 'resign';
@@ -1220,7 +1222,7 @@ function prepareWebLv999(): void {
   lv999WebNotice = null;
   lv999WebProgress = 0;
   syncLv999Availability();
-  announce('Lv999 正在展开，请稍候。');
+  announce(LV999_EXPANDING_MESSAGE);
   void (async () => {
     try {
       await webLv999Engine.prepare();
@@ -1238,7 +1240,7 @@ function prepareWebLv999(): void {
     }
     syncLv999Availability();
     if (lv999WebState === 'ready') {
-      announce(`${WEB_LV999_CONFIG.engineLabel}已就绪，可以使用 Lv999 开始对局。`);
+      announce(LV999_READY_MESSAGE);
     } else if (lv999WebNotice) {
       announce(lv999WebNotice);
     }

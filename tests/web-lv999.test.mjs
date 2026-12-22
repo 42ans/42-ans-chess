@@ -6,7 +6,11 @@ import { fileURLToPath } from 'node:url';
 import {
   WEB_LV999_CONFIG,
   WEB_LV999_HARDWARE_REQUIREMENT,
+  WEB_LV999_CPU_UNSUPPORTED_MESSAGE,
+  WEB_LV999_DEVICE_UNSUPPORTED_MESSAGE,
   WEB_LV999_LOAD_FAILED_MESSAGE,
+  WEB_LV999_LOAD_TIMEOUT_MESSAGE,
+  WEB_LV999_PERFORMANCE_UNKNOWN_MESSAGE,
   WEB_LV999_UNSUPPORTED_MESSAGE,
   checkWebLv999Support,
   parseWebLv999DownloadProgress,
@@ -54,7 +58,10 @@ check('browser engine requires cross-origin isolation and multithreaded WebAssem
     assert.equal(result.eligible, false, key);
     assert.equal(result.notice, WEB_LV999_UNSUPPORTED_MESSAGE);
   }
-  assert.match(WEB_LV999_UNSUPPORTED_MESSAGE, /Chrome.*Edge/);
+  assert.equal(
+    WEB_LV999_UNSUPPORTED_MESSAGE,
+    '当前浏览器版本不支持展开 Lv999 所需的多线程引擎，请使用新版桌面 Chrome 或 Edge，或改用 Lv1–Lv8',
+  );
 });
 
 check('browser hardware gates include the exact CPU and memory boundaries', () => {
@@ -62,19 +69,22 @@ check('browser hardware gates include the exact CPU and memory boundaries', () =
 
   const cpuShort = checkWebLv999Support(environment({ logicalProcessors: 19 }));
   assert.equal(cpuShort.eligible, false);
-  assert.match(cpuShort.notice, /19 个逻辑处理器.*至少 20 个/);
+  assert.equal(cpuShort.notice, '当前浏览器逻辑处理器不足，不支持展开 Lv999，请改用 Lv1–Lv8');
+  assert.equal(cpuShort.notice, WEB_LV999_CPU_UNSUPPORTED_MESSAGE);
 
   const memoryShort = checkWebLv999Support(environment({ deviceMemoryGiB: 15 }));
   assert.equal(memoryShort.eligible, false);
-  assert.match(memoryShort.notice, /16 GiB/);
+  assert.equal(memoryShort.notice, '当前设备性能不支持展开 Lv999，请改用 Lv1–Lv8');
+  assert.equal(memoryShort.notice, WEB_LV999_DEVICE_UNSUPPORTED_MESSAGE);
 
   const memoryUnknown = checkWebLv999Support(environment({ deviceMemoryGiB: null }));
   assert.equal(memoryUnknown.eligible, false);
-  assert.match(memoryUnknown.notice, /无法确认.*16 GiB/);
+  assert.equal(memoryUnknown.notice, '当前浏览器无法检测设备性能，请改用 Lv1–Lv8');
+  assert.equal(memoryUnknown.notice, WEB_LV999_PERFORMANCE_UNKNOWN_MESSAGE);
 
   const missingCpu = checkWebLv999Support(environment({ logicalProcessors: Number.NaN }));
   assert.equal(missingCpu.eligible, false);
-  assert.match(missingCpu.notice, /0 个逻辑处理器/);
+  assert.equal(missingCpu.notice, WEB_LV999_CPU_UNSUPPORTED_MESSAGE);
 
   for (const notice of [cpuShort.notice, memoryShort.notice, memoryUnknown.notice]) {
     assert.doesNotMatch(notice, /显存|GPU|NVIDIA|CUDA/);
@@ -85,12 +95,14 @@ check('loading copy carries the live percentage and failure copy does not blame 
   assert.equal(lv999WebLoadingMessage(0), '加载中：Lv999 正在展开...0%');
   assert.equal(lv999WebLoadingMessage(42.9), '加载中：Lv999 正在展开...42%');
   assert.equal(lv999WebLoadingMessage(99), '加载中：Lv999 正在展开...99%');
-  assert.equal(lv999WebLoadingMessage(100), '加载中：Lv999 正在展开...100%');
+  assert.equal(lv999WebLoadingMessage(100), '加载中：Lv999 正在展开...99%');
   assert.equal(lv999WebLoadingMessage(-8), '加载中：Lv999 正在展开...0%');
-  assert.equal(lv999WebLoadingMessage(180), '加载中：Lv999 正在展开...100%');
+  assert.equal(lv999WebLoadingMessage(180), '加载中：Lv999 正在展开...99%');
   assert.equal(lv999WebLoadingMessage(Number.NaN), '加载中：Lv999 正在展开...0%');
   assert.equal(webLv999FailureMessage(new Error('Failed to fetch')), WEB_LV999_LOAD_FAILED_MESSAGE);
-  assert.match(WEB_LV999_LOAD_FAILED_MESSAGE, /检查网络/);
+  assert.equal(WEB_LV999_LOAD_FAILED_MESSAGE, 'Lv999 展开失败，请检查网络后刷新页面重试，或改用 Lv1–Lv8');
+  assert.equal(WEB_LV999_LOAD_TIMEOUT_MESSAGE, 'Lv999 展开超时，请检查网络后刷新页面重试');
+  assert.equal(webLv999FailureMessage(new Error(WEB_LV999_LOAD_TIMEOUT_MESSAGE)), WEB_LV999_LOAD_TIMEOUT_MESSAGE);
   assert.doesNotMatch(WEB_LV999_LOAD_FAILED_MESSAGE, /CPU|内存不足/);
   const cpuMessage = checkWebLv999Support(environment({ logicalProcessors: 8 })).notice;
   assert.equal(webLv999FailureMessage(new Error(cpuMessage)), cpuMessage);

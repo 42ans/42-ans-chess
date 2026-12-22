@@ -57,7 +57,7 @@ Worker、棋盘贴图和动态棋子图标都从 Vite 的 `BASE_URL` 派生，�
 
 ## Lv999：自动加载的完整网页引擎
 
-浏览器不能静默下载并执行原生 `.exe`，但可以自动加载并运行 WebAssembly。静态页面被选中 Lv999 时，`src/web-lv999.ts` 创建 Web Worker，加载 [Stockfish.js](https://github.com/nmrugg/stockfish.js) 官方 v19.0.1 的**完整多线程 WASM 构建**（完整 NNUE，区别于 Lv1–Lv8 的 Lite 小网络）。两份文件约 95 MB，首次加载后在浏览器缓存中复用；未选择 Lv999 的访客不会下载它。加载期间提示“加载中：Lv999 正在展开...[x]%”，百分比由 Stockfish.js 的实际下载字节实时驱动；下载完成后在编译 WASM、分配哈希期间保持 99%，直到引擎初始化就绪才隐藏提示并启用开始按钮。
+浏览器不能静默下载并执行原生 `.exe`，但可以自动加载并运行 WebAssembly。静态页面被选中 Lv999 时，`src/web-lv999.ts` 创建 Web Worker，加载 [Stockfish.js](https://github.com/nmrugg/stockfish.js) 官方 v19.0.1 的**完整多线程 WASM 构建**（完整 NNUE，区别于 Lv1–Lv8 的 Lite 小网络）。两份文件约 95 MB，首次加载后在浏览器缓存中复用；未选择 Lv999 的访客不会下载它。加载期间提示“加载中：Lv999 正在展开...0%～99%”，百分比由 Stockfish.js 的实际下载字节实时驱动；下载完成后在编译 WASM、分配哈希期间保持 99%，直到引擎初始化就绪才隐藏提示并启用开始按钮。开始加载时口头播报“Lv999 正在展开，请稍候”，就绪后播报“Lv999 已就绪，可以开始对局”；失败或超时也有对应的口头播报。
 
 浏览器版向引擎发送的固定配置与高阶档一致：`UCI_LimitStrength=false`、`Skill Level=20`、`MultiPV=1`、`Threads=20`、`Hash=4096`、`go movetime 4950`。它运行在访客自己的 CPU 上，但经过 WebAssembly，速度不等同于原生进程，也不应被描述为“原生 Stockfish 19 可执行文件”。
 

@@ -6,6 +6,9 @@ import {
 } from '../src/setup-fog.ts';
 import {
   LV999_BACKEND_UNAVAILABLE_MESSAGE,
+  LV999_EXPANDING_MESSAGE,
+  LV999_READY_MESSAGE,
+  LV999_UNSUPPORTED_MESSAGE,
   lv999NoticeFor,
 } from '../src/lv999-notice.ts';
 import { SETUP_REQUIRED_MESSAGE, canDismissSetup } from '../src/setup-dialog.ts';
@@ -89,6 +92,10 @@ check('initial setup is mandatory until a game has actually started', () => {
 });
 
 check('availability copy distinguishes deployment state from a probed device gate', () => {
+  assert.equal(LV999_BACKEND_UNAVAILABLE_MESSAGE, 'Lv999 未找到，请改用 Lv1–Lv8');
+  assert.equal(LV999_UNSUPPORTED_MESSAGE, '当前设备性能不支持展开 Lv999，请改用 Lv1–Lv8');
+  assert.equal(LV999_EXPANDING_MESSAGE, 'Lv999 正在展开，请稍候');
+  assert.equal(LV999_READY_MESSAGE, 'Lv999 已就绪，可以开始对局');
   assert.equal(lv999NoticeFor({ available: true }), null);
   assert.equal(lv999NoticeFor({ available: true, notice: 'ignored when ready' }), null);
   assert.equal(lv999NoticeFor({ available: false, notice: '  在线演示未部署 Lv999 原生引擎。  ' }), '在线演示未部署 Lv999 原生引擎。');

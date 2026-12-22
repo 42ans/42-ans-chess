@@ -126,7 +126,7 @@ await check('an underpowered CPU/RAM device reports unavailable and refuses sear
   assert.equal(status.stockfish.selected, false);
   assert.equal(status.timing.targetMoveMs, 4950);
   assert.equal(status.summary, 'Lv999：当前设备未达到 CPU 或内存要求');
-  assert.equal(status.notice, '当前设备未达到 Lv999 的 CPU 或内存要求，请改用 Lv1–Lv8。');
+  assert.equal(status.notice, '当前设备性能不支持展开 Lv999，请改用 Lv1–Lv8');
   assert.match(status.reason, /未启动引擎或回退到其他引擎/);
   assert.doesNotMatch(status.reason, /显存|GPU|NVIDIA/);
   assert.equal(status.timing.stats.count, 0);

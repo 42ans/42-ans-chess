@@ -11,6 +11,7 @@
 import { CandidateCollector, type EngineCandidate } from './ai-move';
 import {
   WEB_LV999_CONFIG,
+  WEB_LV999_LOAD_TIMEOUT_MESSAGE,
   checkWebLv999Support,
   parseWebLv999DownloadProgress,
   type WebLv999DownloadProgress,
@@ -98,7 +99,7 @@ export class WebLv999Engine {
     return new Promise<WebLv999MoveResult | null>((resolve, reject) => {
       const worker = this.worker;
       if (!worker) {
-        reject(new Error('Lv999 完整网页引擎当前不可用，请刷新页面重试。'));
+        reject(new Error('Lv999 full browser engine is unavailable; reload and try again.'));
         return;
       }
 
@@ -119,7 +120,7 @@ export class WebLv999Engine {
           job.cancelled = true;
           this.send('stop');
           job.hardStopTimer = window.setTimeout(() => {
-            if (this.active === job) this.fail(new Error('Lv999 完整网页引擎搜索超时。'));
+            if (this.active === job) this.fail(new Error('Lv999 full browser engine search timed out.'));
           }, STOP_HARD_TIMEOUT_MS);
         }, WEB_LV999_CONFIG.moveTimeMs + STOP_GRACE_MS),
       };
@@ -232,7 +233,7 @@ export class WebLv999Engine {
 
       this.initTimer = window.setTimeout(() => {
         if (this.worker === worker && !this.ready) {
-          this.fail(new Error('Lv999 完整网页引擎加载超时，请检查网络后刷新页面重试。'));
+          this.fail(new Error(WEB_LV999_LOAD_TIMEOUT_MESSAGE));
         }
       }, READY_TIMEOUT_MS);
 

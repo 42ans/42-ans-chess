@@ -198,7 +198,7 @@ function errorMessage(error) {
 export async function createEngineRuntime(options = {}) {
   const hardware = detectHardware(options.detectHardware);
   const notes = [];
-  let unavailableNotice = 'Lv999 原生引擎当前不可用，请改用 Lv1–Lv8。';
+  let unavailableNotice = 'Lv999 未找到，请改用 Lv1–Lv8';
   let engine = null;
   let selected = null;
   let plan = null;
@@ -304,7 +304,7 @@ export async function createEngineRuntime(options = {}) {
   }
 
   if (!hardware.qualified) {
-    unavailableNotice = '当前设备未达到 Lv999 的 CPU 或内存要求，请改用 Lv1–Lv8。';
+    unavailableNotice = '当前设备性能不支持展开 Lv999，请改用 Lv1–Lv8';
     notes.push('硬件未达到原生完整版 Stockfish 19 的 20 线程与内存门槛，未启动引擎。');
   } else if (!existsSync(STOCKFISH_BINARY)) {
     notes.push(`缺少 Lv999 所需的原生 Stockfish 19 引擎文件：${path.relative(ROOT, STOCKFISH_BINARY)}。`);
