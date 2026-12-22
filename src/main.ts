@@ -30,6 +30,7 @@ import {
 import { aggregateWorldRankings } from './ai-ensemble';
 import { deviceAlignedBoardWidth, squareAtClientPoint } from './board-geometry';
 import { FogSurface, type BoardOrientation } from './fog-surface';
+import { groundDisplaysFog, shouldSnapGround } from './ground-animation';
 import { LV999_BACKEND_UNAVAILABLE_MESSAGE, lv999NoticeFor } from './lv999-notice';
 import { NativeChessEngine } from './native-engine';
 import { boardOrientation as orientationForSetup, viewingSide as viewForSetup } from './perspective';
@@ -464,6 +465,7 @@ function boardConfig(immediate = false) {
 }
 
 const initialConfig = boardConfig();
+let groundShowsFog = groundDisplaysFog(sideUsesFog(viewingSide()), false);
 
 // Size the frame once in whole device pixels. The canvas, fog grid and
 // Chessground container all fill this exact frame; a second independent
@@ -561,14 +563,21 @@ window.addEventListener('blur', clearPointerHover);
 window.addEventListener('scroll', clearPointerHover, { capture: true, passive: true });
 
 function syncGround(immediate = false): void {
+  const view = viewingSide();
+  const revealed = activeSetup !== null && isOver();
+  const nextFogged = groundDisplaysFog(sideUsesFog(view), revealed);
+  const snap = shouldSnapGround(immediate, groundShowsFog, nextFogged);
   // Finish any in-flight drag/animation state before replacing the visible
   // position; otherwise an optimistic origin can linger after a fogged reply.
+  // Under fog, Chessground must not infer slides from visibility changes:
+  // hiding one pawn and revealing another is not a pawn moving between them.
   ground.cancelMove();
-  ground.set(boardConfig(immediate));
+  ground.set(boardConfig(snap));
+  groundShowsFog = nextFogged;
   // A new position never inherits the previous selection (especially after a
   // hidden opponent reply made the old origin disappear from view).
   ground.selectSquare(null);
-  if (immediate) {
+  if (snap) {
     ground.set({ animation: { enabled: motionEnabled, duration: MOVE_DURATION_MS } });
   }
   ground.redrawAll();
