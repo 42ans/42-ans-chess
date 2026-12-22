@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="light" />
+    <meta name="description" content="带战争迷雾的本地国际象棋实验：每方拥有独立视野，AI 只能依据自身可见局面行动。" />
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <title>国际象棋</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <div class="brand">
+          <img class="brand-mark" src="/assets/pieces/cburnett/wN.svg" width="32" height="32" alt="" aria-hidden="true" />
+          <h1 class="brand-name">国际象棋</h1>
+        </div>
+        <button class="btn btn-header" id="new-game-btn" type="button">
+          <svg class="icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span>新对局</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="board-stage" aria-label="对弈区">
+        <div class="board-column">
+          <div class="player-bar" id="player-top"></div>
+          <div class="board-frame">
+            <canvas id="board-surface" class="board-surface" width="1024" height="1024" aria-hidden="true"></canvas>
+            <div id="board" class="cg-wrap board" data-board="brown" data-pieces="cburnett"></div>
+            <div id="fog-layer" class="fog-layer" aria-hidden="true">
+              <div id="fog-grid" class="fog-grid"></div>
+            </div>
+          </div>
+          <div class="player-bar" id="player-bottom"></div>
+        </div>
+      </section>
+
+      <aside class="side-panel" aria-label="对局面板">
+        <section class="moves-card" aria-labelledby="moves-heading">
+          <div class="section-head">
+            <h2 class="section-title" id="moves-heading">棋谱</h2>
+          </div>
+          <div class="moves-scroll" id="moves-scroll" tabindex="0" aria-label="棋谱">
+            <div id="move-list"></div>
+          </div>
+        </section>
+
+        <div class="actions" role="group" aria-label="对局操作">
+          <button class="btn action-btn action-start" id="start-btn" type="button">
+            <svg class="icon icon-chip" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="6.5" y="6.5" width="11" height="11" rx="2.2" />
+              <rect x="10" y="10" width="4" height="4" rx="0.8" fill="currentColor" stroke="none" />
+              <path d="M9 3.5V6.5M15 3.5V6.5M9 17.5V20.5M15 17.5V20.5M3.5 9H6.5M3.5 15H6.5M17.5 9H20.5M17.5 15H20.5" />
+            </svg>
+            <span>开始对局</span>
+          </button>
+          <button class="btn action-btn" id="undo-btn" type="button" disabled hidden>撤销</button>
+          <button class="btn action-btn" id="resign-btn" type="button" hidden>认输</button>
+          <button class="btn action-btn" id="reset-btn" type="button" hidden>重置</button>
+          <button class="btn action-btn" id="copy-btn" type="button" disabled hidden>复制</button>
+        </div>
+      </aside>
+
+      <div class="sr-only" id="live-status" role="status" aria-live="polite" aria-atomic="true"></div>
+    </main>
+
+    <dialog class="setup-dialog" id="setup-dialog" aria-labelledby="setup-title" aria-describedby="setup-desc">
+      <div class="setup-shell">
+        <button class="setup-close" id="setup-close" type="button" aria-label="关闭对局设置">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+        <header class="setup-header">
+          <h2 class="setup-title" id="setup-title">对局设置</h2>
+        </header>
+        <form class="setup-form" id="setup-form" novalidate>
+          <div class="setup-body">
+            <p class="sr-only" id="setup-desc">白方与黑方可分别设为真人和本地 AI，AI 档位为 Lv1 到 Lv8 或 Lv999。每方的额外规则中可开启或关闭战争迷雾。Lv999 无视战争迷雾。</p>
+
+            <section class="side-setup" aria-labelledby="white-setup-title">
+              <div class="side-setup-head">
+                <div class="side-identity">
+                  <span class="side-piece-wrap" aria-hidden="true">
+                    <img class="side-piece" src="/assets/pieces/cburnett/wK.svg" width="34" height="34" alt="" />
+                  </span>
+                  <h3 class="side-subtitle" id="white-setup-title">白方</h3>
+                </div>
+                <div class="segmented" role="radiogroup" aria-label="白方类型">
+                  <label class="segment">
+                    <input type="radio" name="white-kind" value="human" checked />
+                    <span>真人</span>
+                  </label>
+                  <label class="segment">
+                    <input type="radio" name="white-kind" value="ai" />
+                    <span>AI</span>
+                  </label>
+                </div>
+              </div>
+              <div class="level-row" id="white-level-row" hidden>
+                <span class="level-label" id="white-level-label">Lv</span>
+                <div class="level-picker" id="white-level-picker" role="radiogroup" aria-labelledby="white-level-label">
+                  <label class="level-choice"><input type="radio" name="white-level" value="1" checked /><span>1</span></label>
+                  <label class="level-choice"><input type="radio" name="white-level" value="2" /><span>2</span></label>
+                  <label class="level-choice"><input type="radio" name="white-level" value="3" /><span>3</span></label>
+                  <label class="level-choice"><input type="radio" name="white-level" value="4" /><span>4</span></label>
+                  <label class="level-choice"><input type="radio" name="white-level" value="5" /><span>5</span></label>
+                  <label class="level-choice"><input type="radio" name="white-level" value="6" /><span>6</span></label>
+                  <label class="level-choice"><input type="radio" name="white-level" value="7" /><span>7</span></label>
+                  <label class="level-choice"><input type="radio" name="white-level" value="8" /><span>8</span></label>
+                  <label class="level-choice level-choice-max"><input type="radio" name="white-level" value="999" /><span>999</span></label>
+                </div>
+              </div>
+              <p class="lv999-notice" id="white-lv999-notice" role="alert" hidden>
+                <svg class="lv999-notice-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7.5v5.5M12 16.5v.1" />
+                </svg>
+                <span class="lv999-notice-copy">当前设备不足以支持 Lv999 展开</span>
+              </p>
+              <details class="extra-rules" id="white-extra-rules">
+                <summary class="extra-rules-summary">
+                  <svg class="extra-rules-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 3.5 10.5 8 6 12.5" />
+                  </svg>
+                  <span>额外规则</span>
+                </summary>
+                <div class="extra-rules-body">
+                  <div class="fog-toggle-row">
+                    <span class="fog-toggle-copy">
+                      <span class="fog-toggle-label" id="white-fog-label">战争迷雾</span>
+                      <span class="fog-toggle-state" id="white-fog-state" aria-hidden="true">开启</span>
+                    </span>
+                    <button class="fog-switch" id="white-fog-toggle" type="button" role="switch" aria-checked="true" aria-labelledby="white-fog-label" aria-describedby="white-fog-lock-note">
+                      <span class="fog-switch-knob" aria-hidden="true"></span>
+                    </button>
+                  </div>
+                  <p class="fog-lock-note" id="white-fog-lock-note" hidden>Lv999 无视战争迷雾</p>
+                </div>
+              </details>
+            </section>
+
+            <section class="side-setup" aria-labelledby="black-setup-title">
+              <div class="side-setup-head">
+                <div class="side-identity">
+                  <span class="side-piece-wrap" aria-hidden="true">
+                    <img class="side-piece" src="/assets/pieces/cburnett/bK.svg" width="34" height="34" alt="" />
+                  </span>
+                  <h3 class="side-subtitle" id="black-setup-title">黑方</h3>
+                </div>
+                <div class="segmented" role="radiogroup" aria-label="黑方类型">
+                  <label class="segment">
+                    <input type="radio" name="black-kind" value="human" />
+                    <span>真人</span>
+                  </label>
+                  <label class="segment">
+                    <input type="radio" name="black-kind" value="ai" checked />
+                    <span>AI</span>
+                  </label>
+                </div>
+              </div>
+              <div class="level-row" id="black-level-row">
+                <span class="level-label" id="black-level-label">Lv</span>
+                <div class="level-picker" id="black-level-picker" role="radiogroup" aria-labelledby="black-level-label">
+                  <label class="level-choice"><input type="radio" name="black-level" value="1" checked /><span>1</span></label>
+                  <label class="level-choice"><input type="radio" name="black-level" value="2" /><span>2</span></label>
+                  <label class="level-choice"><input type="radio" name="black-level" value="3" /><span>3</span></label>
+                  <label class="level-choice"><input type="radio" name="black-level" value="4" /><span>4</span></label>
+                  <label class="level-choice"><input type="radio" name="black-level" value="5" /><span>5</span></label>
+                  <label class="level-choice"><input type="radio" name="black-level" value="6" /><span>6</span></label>
+                  <label class="level-choice"><input type="radio" name="black-level" value="7" /><span>7</span></label>
+                  <label class="level-choice"><input type="radio" name="black-level" value="8" /><span>8</span></label>
+                  <label class="level-choice level-choice-max"><input type="radio" name="black-level" value="999" /><span>999</span></label>
+                </div>
+              </div>
+              <p class="lv999-notice" id="black-lv999-notice" role="alert" hidden>
+                <svg class="lv999-notice-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7.5v5.5M12 16.5v.1" />
+                </svg>
+                <span class="lv999-notice-copy">当前设备不足以支持 Lv999 展开</span>
+              </p>
+              <details class="extra-rules" id="black-extra-rules">
+                <summary class="extra-rules-summary">
+                  <svg class="extra-rules-chevron" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M6 3.5 10.5 8 6 12.5" />
+                  </svg>
+                  <span>额外规则</span>
+                </summary>
+                <div class="extra-rules-body">
+                  <div class="fog-toggle-row">
+                    <span class="fog-toggle-copy">
+                      <span class="fog-toggle-label" id="black-fog-label">战争迷雾</span>
+                      <span class="fog-toggle-state" id="black-fog-state" aria-hidden="true">开启</span>
+                    </span>
+                    <button class="fog-switch" id="black-fog-toggle" type="button" role="switch" aria-checked="true" aria-labelledby="black-fog-label" aria-describedby="black-fog-lock-note">
+                      <span class="fog-switch-knob" aria-hidden="true"></span>
+                    </button>
+                  </div>
+                  <p class="fog-lock-note" id="black-fog-lock-note" hidden>Lv999 无视战争迷雾</p>
+                </div>
+              </details>
+            </section>
+          </div>
+          <footer class="setup-footer">
+            <button class="btn setup-start" id="setup-start" type="submit">
+              <svg class="icon icon-chip" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="6.5" y="6.5" width="11" height="11" rx="2.2" />
+                <rect x="10" y="10" width="4" height="4" rx="0.8" fill="currentColor" stroke="none" />
+                <path d="M9 3.5V6.5M15 3.5V6.5M9 17.5V20.5M15 17.5V20.5M3.5 9H6.5M3.5 15H6.5M17.5 9H20.5M17.5 15H20.5" />
+              </svg>
+              <span>开始对局</span>
+            </button>
+          </footer>
+        </form>
+      </div>
+    </dialog>
+
+    <dialog class="promotion-dialog" id="promotion-dialog" aria-labelledby="promotion-title" aria-describedby="promotion-desc">
+      <div class="promotion-card">
+        <h2 class="promotion-title" id="promotion-title">升变</h2>
+        <p class="promotion-desc" id="promotion-desc"></p>
+        <div class="promotion-options" id="promotion-options"></div>
+        <button class="promotion-cancel" id="promotion-cancel" type="button">取消</button>
+      </div>
+    </dialog>
+
+    <noscript>
+      <div class="noscript-card">这个棋盘需要 JavaScript 才能运行。请在浏览器中启用后刷新。</div>
+    </noscript>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

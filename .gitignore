@@ -1,0 +1,29 @@
+# Dependencies and generated output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Optional local engine runtime and weights (download separately; never commit)
+vendor/
+*.pb.gz
+
+# Runtime diagnostics, which may contain played positions and timing details
+*.log
+*.jsonl
+lv999-timing.jsonl
+
+# Local screenshots and editor state
+docs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local environment and credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx

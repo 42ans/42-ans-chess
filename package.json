@@ -1,0 +1,29 @@
+{
+  "name": "42-ans-chess",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chess with per-side fog of war, local AI, and an optional native Lv999 engine backend.",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "node server/index.mjs",
+    "dev:api": "PORT=4174 node server/index.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:ai-move": "node tests/ai-move.test.mjs",
+    "test:ai-ensemble": "node tests/ai-ensemble.test.mjs",
+    "test:geometry": "node tests/board-geometry.test.mjs",
+    "test:fog": "node tests/fog-chess.test.mjs",
+    "test:runtime": "node tests/engine-runtime.test.mjs",
+    "test": "npm run test:ai-move && npm run test:ai-ensemble && npm run test:geometry && npm run test:fog && npm run test:runtime"
+  },
+  "dependencies": {
+    "@lichess-org/chessground": "10.5.0",
+    "chess.js": "1.4.0"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
+  }
+}

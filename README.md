@@ -1,0 +1,87 @@
+# 42-ans-chess
+
+一个可独立嵌入或自行部署的国际象棋 Web 模块：使用 **Chessground** 处理棋盘交互、**chess.js** 判定规则，支持双方独立的战争迷雾、真人与 AI 对弈、本地浏览器 AI，以及可选的本地 Lv999 原生引擎后端。
+
+本仓库以 **AGPL-3.0-or-later** 发布。第三方组件、美术、字体及可选引擎的归属和许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 功能
+
+- **完整棋规与终局判断**：合法着法、将军、将杀、逼和、重复局面、认输、升变与终局揭示由 `chess.js` 和自写状态机处理。
+- **按方战争迷雾**：双方拥有独立视野；整格纯黑表示未探索，整格灰幕表示当前可见的对手棋子，开局己方区域可见。战争迷雾只控制可见性与 AI 输入，真实棋规和局面保持完整；将军与终局按真实棋盘判定，但不会通过迷雾界面泄露不可见棋子。
+- **迷雾中的 AI**：AI 只拿到该方观察到的局面及必要的候选处理；真实局面上的非法意图会被裁判拒绝，不会改棋盘或泄露隐藏单位。
+- **多档本地 AI**：Lv1–Lv8 在浏览器内通过 Stockfish Lite 单线程 WASM 运行，无需后端；可选 Lv999 使用后端控制的 Lc0 GPU 引擎。
+- **棋盘几何一致**：画布、棋盘、棋子、落点与迷雾网格共用按设备像素对齐的尺寸；落点悬停用真实指针坐标和棋盘实时矩形命中，不依赖多层的 CSS `:hover` 对齐。
+- **响应式轻量界面**：包含对局设置、双方视角切换、棋谱、撤销、重置、升变与终局提示；没有外部监控或遥测 SDK。
+
+## 运行
+
+要求 Node.js 24 或更新版本，npm 11 或更新版本。
+
+```sh
+npm ci
+npm run dev
+```
+
+浏览器打开 Vite 输出的本地地址即可使用 Lv1–Lv8 和双真人。默认的 `npm run dev:api` 会尝试启动本地 Lv999 API；没有可选的 Lv999 文件时该档位显示不可用，不影响其他功能。
+
+```sh
+npm test
+npm run build
+npm run preview
+```
+
+`npm run preview` 使用 `server/index.mjs` 同时托管 `dist/` 和 `/api/engine/*`，默认监听 `HOST=0.0.0.0`、`PORT=4173`。生产环境可设置 `HOST`、`PORT` 和 `LV999_TIMING_LOG`，不要把真实环境变量或密钥写入仓库。前端开发代理指向 `127.0.0.1:4174`，与 `dev:api` 对应。
+
+## 可选的 Lv999 后端
+
+仓库只包含控制代码，不包含原生 Lc0 二进制、NVIDIA 动态库或权重。要启用 Lv999，请自行从 [Lc0 上游](https://github.com/LeelaChessZero/lc0/releases/tag/v0.32.1) 取得 Windows CUDA12 发行包，并准备所配置的 BT4-it332 权重，按以下布局放入本地（这些路径已被 Git 忽略）：
+
+```text
+vendor/
+  lc0/
+    win-cuda12/        # 完整上游发行包：lc0.exe、CUDA 运行库、许可文件等
+    weights/
+      BT4-1024x15x32h-swa-6147500-policytune-332.pb.gz
+```
+
+运行时仅在检测到 NVIDIA CUDA 设备、总显存至少 3072 MiB，并且 Lc0 与权重均存在时启用；否则保持不可用且不回退到其他引擎。WSL 下调用 Windows 构建时，代码会通过 `WSL_DISTRO_NAME` 转换权重路径。Lc0 的 GPLv3-or-later、NVIDIA 运行库的再分发限制与 BT4 权重的独立授权需要分别遵守；正式发布前请确认权重授权。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 隐私与仓库边界
+
+本仓库只放源码、锁文件、许可、小型浏览器运行资产和本说明。以下内容被有意排除并列入 `.gitignore`：
+
+- `node_modules/`、`dist/`、`coverage/` 与其他构建缓存；
+- `vendor/`、权重 `*.pb.gz` 及可选引擎二进制；
+- 运行时生成的 `lv999-timing.jsonl` 或其他 `*.jsonl`、`*.log`。该日志可能包含实际走子 FEN、着法、耗时与运行标识，只应留在受控的本地环境中；
+- 截图目录 `docs/`、编辑器与系统文件、`.env*`、证书、私钥等本地材料。
+
+提交前请用 `git status --short`、`git diff --cached --name-only` 和 `git ls-files` 确认暂存区只含预期源码；不要在提交信息、提交作者邮箱或远程 URL 中写入私人邮箱、内网地址、主机名、本地绝对路径或访问令牌。对外发布前建议在全新克隆中重新运行测试与隐私扫描。
+
+## 目录
+
+```text
+src/
+  main.ts            页面、状态机、视角与交互
+  fog-chess.ts       战争迷雾、观察局面与意图结算
+  board-geometry.ts  棋盘设备像素对齐与指针命中纯函数
+  fog-surface.ts     棋盘底层画布与蒙层绘制
+  stockfish.ts       浏览器 WASM 引擎队列
+  native-engine.ts   可选 Lv999 的前端客户端
+  ai-move.ts         UCI 评分与候选选择
+  ai-ensemble.ts     多候选聚合
+  board.css/styles.css
+server/              Lv999 本地 API、UCI 控制与引擎运行时
+tests/               规则、AI、几何与运行时测试
+public/              棋子、棋盘、字体与 Stockfish Lite 文件
+licenses/            上游许可原文
+```
+
+## 测试范围
+
+`npm test` 不要求真实 GPU 或联网下载引擎：覆盖 AI 候选解析与选择、迷雾规则、64 格几何与分数 DPR、运行时硬件门槛解析；缺少可选 `vendor/` 时只跳过该可选资产目录的清点，核心检查仍执行。构建检查为 `npm run build`（`tsc --noEmit && vite build`）。
+
+## 许可与网络提供服务
+
+本仓库自写或修改的代码以 **AGPL-3.0-or-later** 提供，完整许可文本见 [LICENSE](LICENSE)。Chessground（GPL-3.0-or-later）、Stockfish Lite（GPL-3.0）、chess.js（BSD-2-Clause）、lila 的美术与样式参考（AGPLv3+／其上游逐项许可）、Cburnett 棋子（GPLv2+）及字体的许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)，这些第三方部分不被重新授权。
+
+若修改后把本模块作为网站服务提供给远程用户，请按 AGPLv3 第 13 节向这些用户提供对应版本的完整源码及构建说明，并保留所有上游许可与归属。分发包含第三方组件的构建产物时，还须履行这些组件各自的许可义务。以上为项目工程说明，不构成法律意见。
