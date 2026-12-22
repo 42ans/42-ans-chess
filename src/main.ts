@@ -45,12 +45,12 @@ import {
   HotSeatPerspectiveHandoff,
   boardOrientation as orientationForSetup,
 } from './perspective';
+import { promotionOverlayLayout, type PromotionRole } from './promotion-ui';
 import { reconcileLv999Fog, toggleFogChoice } from './setup-fog';
 import { StockfishEngine, isAiLevel, type AiLevel, type StockfishMoveResult } from './stockfish';
 import { WEB_LV999_CONFIG, WebLv999Engine, webLv999FailureMessage } from './web-lv999';
 
 type Side = ChessColor;
-type PromotionRole = 'q' | 'r' | 'b' | 'n';
 type TerminalKind = 'playing' | 'checkmate' | 'stalemate' | 'draw' | 'resign';
 type PlayerKind = 'human' | 'ai';
 
@@ -75,13 +75,6 @@ interface FogMoveRecord {
   readonly resolved: ResolvedFogMove;
   readonly observedBy: Record<Side, boolean>;
 }
-
-const PROMOTION_ROLES: ReadonlyArray<{ role: PromotionRole; label: string }> = [
-  { role: 'q', label: '后' },
-  { role: 'r', label: '车' },
-  { role: 'b', label: '象' },
-  { role: 'n', label: '马' },
-];
 
 const MOVE_DURATION_MS = 250;
 /** Always request alternatives so an intent rejected by hidden check can fall through. */
@@ -153,10 +146,7 @@ const fogLockNotes = {
 const setupStartBtn = getEl<HTMLButtonElement>('setup-start');
 const aboutDialog = getEl<HTMLDialogElement>('about-dialog');
 const aboutCloseBtn = getEl<HTMLButtonElement>('about-close');
-const promotionDialog = getEl<HTMLDialogElement>('promotion-dialog');
-const promotionDescEl = getEl<HTMLParagraphElement>('promotion-desc');
-const promotionOptionsEl = getEl<HTMLDivElement>('promotion-options');
-const promotionCancelBtn = getEl<HTMLButtonElement>('promotion-cancel');
+const promotionChoiceEl = getEl<HTMLDivElement>('promotion-choice');
 const liveStatusEl = getEl<HTMLDivElement>('live-status');
 const boardSurfaceEl = getEl<HTMLCanvasElement>('board-surface');
 const fogGridEl = getEl<HTMLDivElement>('fog-grid');
@@ -935,36 +925,44 @@ async function runAiMove(requestId: number, side: Side, level: AiLevel, fens: re
 
 /* ───────────────────────── Promotion ───────────────────────── */
 
+function clearPromotionChoice(): void {
+  promotionChoiceEl.hidden = true;
+  promotionChoiceEl.replaceChildren();
+  promotionChoiceEl.classList.remove('top', 'bottom');
+}
+
 function renderPromotionOptions(): void {
   if (!pendingPromotion) {
-    promotionOptionsEl.replaceChildren();
+    clearPromotionChoice();
     return;
   }
   const side = pendingPromotion.side;
-  promotionOptionsEl.innerHTML = PROMOTION_ROLES.map(
-    ({ role, label }) => `
-      <button class="promotion-option" type="button" data-role="${role}">
-        <img src="${pieceUrl(`${side}${role.toUpperCase()}`)}" width="56" height="56" alt="" aria-hidden="true" />
-        <span>${label}</span>
+  const layout = promotionOverlayLayout(side, boardOrientation(), pendingPromotion.to);
+  promotionChoiceEl.classList.remove('top', 'bottom');
+  promotionChoiceEl.classList.add(layout.vertical);
+  promotionChoiceEl.innerHTML = layout.choices.map(
+    ({ role, accessibleName, leftPercent, topPercent }) => `
+      <button class="promotion-square" type="button" data-role="${role}" aria-label="${accessibleName}" style="top:${topPercent}%;left:${leftPercent}%">
+        <img src="${pieceUrl(`${side}${role.toUpperCase()}`)}" alt="" aria-hidden="true" draggable="false" />
       </button>`,
   ).join('');
+  promotionChoiceEl.hidden = false;
 }
 
 function openPromotion(): void {
   if (!pendingPromotion) return;
   const side = pendingPromotion.side;
-  promotionDescEl.textContent = `${sideLabel(side)}的兵抵达 ${pendingPromotion.to}，选择升变棋子。`;
   renderPromotionOptions();
-  if (!promotionDialog.open) promotionDialog.showModal();
-  const firstChoice = promotionOptionsEl.querySelector<HTMLButtonElement>('button');
-  firstChoice?.focus();
+  announce(`${sideLabel(side)}的兵抵达 ${pendingPromotion.to}，选择升变棋子。`);
+  const firstChoice = promotionChoiceEl.querySelector<HTMLButtonElement>('button');
+  firstChoice?.focus({ preventScroll: true });
 }
 
 function choosePromotion(role: PromotionRole): void {
   const pending = pendingPromotion;
   if (!pending) return;
   pendingPromotion = null;
-  if (promotionDialog.open) promotionDialog.close();
+  clearPromotionChoice();
   const side = chess.turn() as Side;
   const intent = { from: pending.from as Square, to: pending.to as Square, promotion: role };
   const resolved = sideUsesFog(side)
@@ -981,27 +979,28 @@ function choosePromotion(role: PromotionRole): void {
 function cancelPromotion(): void {
   if (!pendingPromotion) return;
   pendingPromotion = null;
-  if (promotionDialog.open) promotionDialog.close();
+  clearPromotionChoice();
   syncGround(true);
   renderAll();
   announce('已取消升变，棋子回到原位。');
 }
 
-promotionOptionsEl.addEventListener('click', (event) => {
+promotionChoiceEl.addEventListener('click', (event) => {
   const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button[data-role]');
-  if (!button) return;
+  if (!button) {
+    // Lichess cancels when the translucent board wash is clicked.
+    cancelPromotion();
+    return;
+  }
   choosePromotion(button.dataset.role as PromotionRole);
 });
 
-promotionCancelBtn.addEventListener('click', cancelPromotion);
+promotionChoiceEl.addEventListener('contextmenu', (event) => event.preventDefault());
 
-promotionDialog.addEventListener('cancel', (event) => {
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !pendingPromotion) return;
   event.preventDefault();
   cancelPromotion();
-});
-
-promotionDialog.addEventListener('click', (event) => {
-  if (event.target === promotionDialog) cancelPromotion();
 });
 
 /* ───────────────────────── Render: players, 棋谱 and actions ───────────────────────── */
@@ -1414,7 +1413,7 @@ function closeSetup(): void {
 }
 
 function openAbout(): void {
-  if (aboutDialog.open || setupDialog.open || promotionDialog.open) return;
+  if (aboutDialog.open || setupDialog.open || pendingPromotion) return;
   hotSeatPerspective.cancel();
   const opener = document.activeElement;
   aboutReturnFocus = opener instanceof HTMLElement && opener !== document.body ? opener : aboutBtn;
@@ -1447,7 +1446,7 @@ function startNewGame(nextSetup: GameSetup): void {
   hotSeatPerspective.cancel();
   aiLastMove = null;
   pendingPromotion = null;
-  if (promotionDialog.open) promotionDialog.close();
+  clearPromotionChoice();
   resignedBy = null;
   aiError = false;
 

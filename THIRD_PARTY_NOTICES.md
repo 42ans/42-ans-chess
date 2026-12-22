@@ -48,7 +48,7 @@ Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源
 
 终局徽标不是另行绘制的图标：`src/main.ts` 调用 Chessground 随包的 `endgameGlyphs`，相关形状、颜色和缩放沿用上游实现，按 GPL-3.0-or-later 保留归属。
 
-`src/board.css` 的棋盘主题、坐标、合法落点、选中与将军样式取自或改写自 lila 的 `ui/lib/css/theme/board/_chessground.scss`、`_boards.scss`、`_board-2d.scss`、`_coords-in.scss`、`_coords-colors.scss`（AGPLv3+）。`src/styles.css` 、`index.html`、`src/main.ts`、`src/fog-surface.ts`、`src/board-geometry.ts`、`src/fog-chess.ts` 及其他自写控制层属于本仓库的 AGPL-3.0-or-later 原创实现；浅色配色、字体角色和交互布局为独立编写。本项目不包含 Lichess 官方 logo、图标字体或站点文案，也不代表 Lichess 官方。
+`src/board.css` 的棋盘主题、坐标、合法落点、选中与将军样式取自或改写自 lila 的 `ui/lib/css/theme/board/_chessground.scss`、`_boards.scss`、`_board-2d.scss`、`_coords-in.scss`、`_coords-colors.scss`（AGPLv3+）。`src/styles.css` 的升变浮层与 `src/promotion-ui.ts` 的选项顺序及定位规则改写自 lila 的 `ui/lib/css/chess/_promotion.scss` 与 `ui/lib/src/game/promotion.ts`（AGPLv3+），并补齐了原生按钮语义、键盘取消与焦点样式。`src/styles.css` 、`index.html`、`src/main.ts`、`src/fog-surface.ts`、`src/board-geometry.ts`、`src/fog-chess.ts` 及其他自写控制层属于本仓库的 AGPL-3.0-or-later 原创实现；浅色配色、字体角色和交互布局为独立编写。本项目不包含 Lichess 官方 logo、图标字体或站点文案，也不代表 Lichess 官方。
 
 `src/stockfish.ts` 的浏览器 Lv1–Lv8 参数参考了 [lichess-org/fishnet](https://github.com/lichess-org/fishnet) 的 `SkillLevel` 与 [lichess-org/lila](https://github.com/lichess-org/lila) 的对应调用语义，只写入参数值，没有复制其服务端代码。fishnet 为 GPL-3.0+，lila 为 AGPL-3.0+。
 

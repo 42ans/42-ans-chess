@@ -18,10 +18,11 @@
     "test:fog": "node tests/fog-chess.test.mjs",
     "test:runtime": "node tests/engine-runtime.test.mjs",
     "test:web-lv999": "node tests/web-lv999.test.mjs",
-    "test": "npm run test:ai-move && npm run test:ai-ensemble && npm run test:geometry && npm run test:perspective && npm run test:animation && npm run test:setup && npm run test:fog && npm run test:runtime && npm run test:web-lv999",
+    "test": "npm run test:ai-move && npm run test:ai-ensemble && npm run test:geometry && npm run test:perspective && npm run test:animation && npm run test:promotion && npm run test:setup && npm run test:fog && npm run test:runtime && npm run test:web-lv999",
     "test:setup": "node tests/setup-ui.test.mjs",
     "test:perspective": "node tests/perspective.test.mjs",
-    "test:animation": "node tests/ground-animation.test.mjs"
+    "test:animation": "node tests/ground-animation.test.mjs",
+    "test:promotion": "node tests/promotion-ui.test.mjs"
   },
   "dependencies": {
     "@lichess-org/chessground": "10.5.0",
