@@ -30,11 +30,7 @@ import {
 import { aggregateWorldRankings } from './ai-ensemble';
 import { deviceAlignedBoardWidth, squareAtClientPoint } from './board-geometry';
 import { FogSurface, type BoardOrientation } from './fog-surface';
-import {
-  LV999_BACKEND_UNAVAILABLE_MESSAGE,
-  LV999_UNSUPPORTED_MESSAGE,
-  lv999NoticeFor,
-} from './lv999-notice';
+import { LV999_BACKEND_UNAVAILABLE_MESSAGE, lv999NoticeFor } from './lv999-notice';
 import { NativeChessEngine } from './native-engine';
 import { boardOrientation as orientationForSetup, viewingSide as viewForSetup } from './perspective';
 import { reconcileLv999Fog, toggleFogChoice } from './setup-fog';
@@ -181,7 +177,7 @@ let announcementTimer: number | undefined;
 let copyFeedbackTimer: number | undefined;
 /** null while asking the local backend; true only after BT4 reports ready. */
 let lv999Available: boolean | null = null;
-let lv999Notice = LV999_UNSUPPORTED_MESSAGE;
+let lv999Notice = LV999_BACKEND_UNAVAILABLE_MESSAGE;
 let lv999StatusRequestId = 0;
 
 /* ───────────────────────── Small helpers ───────────────────────── */
@@ -1171,7 +1167,7 @@ async function refreshLv999Availability(): Promise<void> {
     const status = await nativeEngine.getStatus();
     if (requestId !== lv999StatusRequestId) return;
     lv999Available = status.available;
-    lv999Notice = lv999NoticeFor(status) ?? LV999_UNSUPPORTED_MESSAGE;
+    lv999Notice = lv999NoticeFor(status) ?? LV999_BACKEND_UNAVAILABLE_MESSAGE;
   } catch {
     if (requestId !== lv999StatusRequestId) return;
     lv999Available = false;
