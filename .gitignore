@@ -7,6 +7,10 @@ coverage/
 # Optional local native engine binaries (download separately; never commit)
 vendor/
 
+# Full 95 MB browser engine for online Lv999 (run `npm run fetch:web-engine`)
+public/engine/stockfish-19.js
+public/engine/stockfish-19.wasm
+
 # Runtime diagnostics, which may contain played positions and timing details
 *.log
 *.jsonl

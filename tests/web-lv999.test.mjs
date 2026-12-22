@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  WEB_LV999_CONFIG,
+  WEB_LV999_HARDWARE_REQUIREMENT,
+  WEB_LV999_LOAD_FAILED_MESSAGE,
+  WEB_LV999_UNSUPPORTED_MESSAGE,
+  checkWebLv999Support,
+  webLv999FailureMessage,
+} from '../src/web-lv999-core.ts';
+import { LV999_WEB_LOADING_MESSAGE } from '../src/lv999-notice.ts';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let checks = 0;
+function check(name, run) {
+  run();
+  checks += 1;
+  console.log(`ok ${checks} - ${name}`);
+}
+
+const environment = (overrides = {}) => ({
+  crossOriginIsolated: true,
+  sharedArrayBuffer: true,
+  webAssembly: true,
+  workers: true,
+  logicalProcessors: 22,
+  deviceMemoryGiB: 32,
+  ...overrides,
+});
+
+check('online Lv999 mirrors the fixed full-strength Stockfish configuration', () => {
+  assert.deepEqual(WEB_LV999_CONFIG, {
+    engineLabel: 'Stockfish 19 完整网页版',
+    detectedName: 'Stockfish 19 WASM Multithreaded',
+    threads: 20,
+    hashMiB: 4096,
+    skillLevel: 20,
+    uciLimitStrength: false,
+    multiPv: 1,
+    moveTimeMs: 4950,
+  });
+  assert.equal(WEB_LV999_HARDWARE_REQUIREMENT.minLogicalProcessors, 20);
+  assert.equal(WEB_LV999_HARDWARE_REQUIREMENT.minMemoryGiB, 16);
+});
+
+check('browser engine requires cross-origin isolation and multithreaded WebAssembly', () => {
+  assert.deepEqual(checkWebLv999Support(environment()), { eligible: true });
+  for (const key of ['crossOriginIsolated', 'sharedArrayBuffer', 'webAssembly', 'workers']) {
+    const result = checkWebLv999Support(environment({ [key]: false }));
+    assert.equal(result.eligible, false, key);
+    assert.equal(result.notice, WEB_LV999_UNSUPPORTED_MESSAGE);
+  }
+  assert.match(WEB_LV999_UNSUPPORTED_MESSAGE, /Chrome.*Edge/);
+});
+
+check('browser hardware gates include the exact CPU and memory boundaries', () => {
+  assert.equal(checkWebLv999Support(environment({ logicalProcessors: 20, deviceMemoryGiB: 16 })).eligible, true);
+
+  const cpuShort = checkWebLv999Support(environment({ logicalProcessors: 19 }));
+  assert.equal(cpuShort.eligible, false);
+  assert.match(cpuShort.notice, /19 个逻辑处理器.*至少 20 个/);
+
+  const memoryShort = checkWebLv999Support(environment({ deviceMemoryGiB: 15 }));
+  assert.equal(memoryShort.eligible, false);
+  assert.match(memoryShort.notice, /16 GiB/);
+
+  const memoryUnknown = checkWebLv999Support(environment({ deviceMemoryGiB: null }));
+  assert.equal(memoryUnknown.eligible, false);
+  assert.match(memoryUnknown.notice, /无法确认.*16 GiB/);
+
+  const missingCpu = checkWebLv999Support(environment({ logicalProcessors: Number.NaN }));
+  assert.equal(missingCpu.eligible, false);
+  assert.match(missingCpu.notice, /0 个逻辑处理器/);
+
+  for (const notice of [cpuShort.notice, memoryShort.notice, memoryUnknown.notice]) {
+    assert.doesNotMatch(notice, /显存|GPU|NVIDIA|CUDA/);
+  }
+});
+
+check('loading and failure copy is persistent, specific, and does not blame hardware for network failures', () => {
+  assert.match(LV999_WEB_LOADING_MESSAGE, /Lv999 完整网页引擎/);
+  assert.match(LV999_WEB_LOADING_MESSAGE, /首次约 95 MB/);
+  assert.match(LV999_WEB_LOADING_MESSAGE, /就绪后即可开始对局/);
+  assert.equal(webLv999FailureMessage(new Error('Failed to fetch')), WEB_LV999_LOAD_FAILED_MESSAGE);
+  assert.match(WEB_LV999_LOAD_FAILED_MESSAGE, /检查网络/);
+  assert.doesNotMatch(WEB_LV999_LOAD_FAILED_MESSAGE, /CPU|内存不足/);
+  const cpuMessage = checkWebLv999Support(environment({ logicalProcessors: 8 })).notice;
+  assert.equal(webLv999FailureMessage(new Error(cpuMessage)), cpuMessage);
+});
+
+const jsAsset = path.join(root, 'public', 'engine', 'stockfish-19.js');
+const wasmAsset = path.join(root, 'public', 'engine', 'stockfish-19.wasm');
+if (existsSync(jsAsset) && existsSync(wasmAsset)) {
+  check('optional full browser assets are the pinned Stockfish.js 19.0.1 build', () => {
+    const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+    assert.equal(digest(jsAsset), '623ee70a10d6dc202375127b49e2e1822635f9ab07693ae7be28e50a787f6218');
+    assert.equal(digest(wasmAsset), 'a599d78d72e0722d8895be84aca8b492d12e8bba3cdfcbcbc4a64017888c6667');
+    assert.equal(readFileSync(jsAsset, 'utf8').includes('Stockfish.js 19'), true);
+  });
+} else {
+  console.log('skip - optional full browser engine assets are not present (run npm run fetch:web-engine)');
+}
+
+console.log(`\n${checks} web-lv999 checks passed`);

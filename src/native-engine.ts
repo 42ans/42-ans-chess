@@ -73,6 +73,8 @@ export interface NativeEngineStatus {
    * a missing native backend from a probed device that misses the CPU/RAM gate.
    */
   notice?: string | null;
+  /** Static online deployment that can fall back to the full browser engine. */
+  webFallback?: boolean;
   hardware: NativeHardwareInfo;
   requirements: NativeHardwareRequirement;
   timing: {

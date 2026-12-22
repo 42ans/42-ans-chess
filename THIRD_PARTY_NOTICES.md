@@ -2,20 +2,26 @@
 
 本仓库的名称是 `42-ans-chess`。除非文件自身另有说明，本仓库作者自写或修改的源代码以 **AGPL-3.0-or-later** 提供，全文见根目录 [LICENSE](LICENSE)。第三方组件继续适用其原许可；本清单用于保留归属和许可信息，不构成法律意见。
 
-## 1. 前端依赖与随仓库分发的浏览器引擎
+## 1. 前端依赖与浏览器引擎
 
 | 组件 | 版本 | 位置与用途 | 上游许可 | 来源与声明 |
 | --- | --- | --- | --- | --- |
 | Chessground | 10.5.0 | npm 依赖 `@lichess-org/chessground`；交互内核与基础样式打包进 `dist/assets/`，`endgameGlyphs` 生成终局徽标 | **GPL-3.0-or-later** | [lichess-org/chessground](https://github.com/lichess-org/chessground) · `licenses/Chessground-GPL-3.0-or-later.txt` |
 | Stockfish.js Lite 单线程 WASM | npm `stockfish@19.0.2` 提供的内置文件 | `public/engine/stockfish-19-lite-single.js`、`public/engine/stockfish-19-lite-single.wasm`；由 `src/stockfish.ts` 的 Web Worker 加载，承担 Lv1–Lv8 | **GPL-3.0**（Stockfish 引擎代码） | [nmrugg/stockfish.js](https://github.com/nmrugg/stockfish.js) · [official-stockfish/Stockfish](https://github.com/official-stockfish/Stockfish) · `licenses/Stockfish-GPL-3.0.txt` |
+| Stockfish.js 完整多线程 WASM | v19.0.1（npm `stockfish@19.0.1` 同一构建） | `public/engine/stockfish-19.js`、`public/engine/stockfish-19.wasm`；由 `src/web-lv999.ts` 的 Web Worker 加载，在静态网站承担在线 Lv999，使用完整 NNUE | **GPL-3.0**（Stockfish 引擎代码） | [nmrugg/stockfish.js v19.0.1](https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1) · [official-stockfish/Stockfish](https://github.com/official-stockfish/Stockfish) · `licenses/Stockfish-GPL-3.0.txt` |
 | chess.js | 1.4.0 | npm 依赖；棋盘规则、SAN、升变与终局判断，打包进 `dist/assets/` | **BSD-2-Clause** | [jhlywa/chess.js](https://github.com/jhlywa/chess.js) · `licenses/chess.js-BSD-2-Clause.txt` |
 
-两份浏览器引擎文件按上游包原样复制、未修改，其 SHA-256 为：
+仓库内随附的两份 Lite 文件按 npm `stockfish@19.0.2` 原样复制、未修改，其 SHA-256 为：
 
 - `stockfish-19-lite-single.js`：`2ecba87750dc4dbd47085c1975610980f0cedba87ebab2e47a91f43ba5c3404c`
 - `stockfish-19-lite-single.wasm`：`ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de`
 
-Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源隔离。其对应源码、许可与构建方式由上述上游项目提供；如果再分发修改后的引擎或其二进制，应按 GPLv3 履行相应源码提供义务。
+在线 Lv999 使用的两份完整多线程文件不提交到 Git，而由 `scripts/fetch-web-engine.mjs`（`npm run fetch:web-engine`）从 [Stockfish.js v19.0.1](https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1) 发行页原样下载并校验；部署静态站时随产物发布：
+
+- `stockfish-19.js`：`623ee70a10d6dc202375127b49e2e1822635f9ab07693ae7be28e50a787f6218`
+- `stockfish-19.wasm`：`a599d78d72e0722d8895be84aca8b492d12e8bba3cdfcbcbc4a64017888c6667`
+
+Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源隔离。完整多线程引擎带完整 NNUE，运行时需要 `SharedArrayBuffer` 与跨源隔离，许可和义务与 Lite 相同。两类引擎的对应源码、许可与构建方式由上述上游项目提供；如果再分发修改后的引擎或其二进制，应按 GPLv3 履行相应源码提供义务。转载或部署时不要移除引擎文件内的版权头、`licenses/Stockfish-GPL-3.0.txt` 与本清单。
 
 开发与构建工具不属于运行时产物：Vite 8.4.4（MIT）、TypeScript 7.1.2（Apache-2.0）。npm 的完整依赖锁定见 `package-lock.json`。
 
@@ -23,9 +29,9 @@ Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源
 
 本仓库**不包含**原生 Stockfish 可执行文件。`server/engine-runtime.mjs`、`server/uci-engine.mjs` 与 `server/index.mjs` 提供本地 Lv999 控制层；使用者可按 `vendor/stockfish/` 约定自行放入从上游取得的完整 Stockfish 19 universal 构建，或通过 `LV999_STOCKFISH_PATH` 指向本机安装位置。`vendor/` 已被 `.gitignore` 排除。
 
-- **Stockfish 19 原生完整版**：官方 [Stockfish 19 发行页](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19) 提供的原生完整 NNUE 构建，许可为 **GPL-3.0**（GPLv3）。它与浏览器 Lv1–Lv8 使用的 Lite WASM 是不同产物；本项目的运行时将其作为独立进程调用，没有修改引擎代码，也没有把其许可改为 AGPL。
+- **Stockfish 19 原生完整版**：官方 [Stockfish 19 发行页](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19) 提供的原生完整 NNUE 构建，许可为 **GPL-3.0**（GPLv3）。它与浏览器 Lv1–Lv8 使用的 Lite WASM、在线 Lv999 使用的完整多线程 WASM 都是不同产物；本项目的运行时将其作为独立进程调用，没有修改引擎代码，也没有把其许可改为 AGPL。
 - 若再分发该原生二进制，应同时提供对应源码、构建说明、`Copying.txt` 与 GPLv3 许可文本；本仓库随附的 `licenses/Stockfish-GPL-3.0.txt` 可用于该许可文本。官方发行包内也可能带有上游归属与构建资料，请一并保留。
-- 本项目不随仓库或静态网站分发原生引擎文件，因此线上静态演示的 Lv999 显示“未部署原生引擎”。玩家本机运行的完整配置与 CPU/内存门槛见 `README.md`；不满足条件或缺少二进制时 Lv999 保持不可用，Lv1–Lv8 的浏览器引擎不受影响。
+- 本项目不随仓库或静态网站分发原生引擎文件。线上静态演示的 Lv999 使用第 1 节的完整多线程 WASM，原生后端只在玩家本机显式部署且就绪时优先使用。两种运行方式的配置与门槛见 `README.md`；原生后端明确报告不满足条件或缺少二进制时 Lv999 保持不可用，Lv1–Lv8 的浏览器引擎不受影响。
 
 ## 3. lila 美术、字体与样式参考
 
@@ -56,7 +62,7 @@ Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源
 | --- | --- |
 | `LICENSE` | 本项目自写或修改部分的 AGPL-3.0-or-later；GNU AGPLv3 全文 |
 | `licenses/Chessground-GPL-3.0-or-later.txt` | Chessground 的 GPL-3.0-or-later 许可原文（亦覆盖其终局徽标） |
-| `licenses/Stockfish-GPL-3.0.txt` | Stockfish 19 Lite JS/WASM 及可选原生 Stockfish 19 后端的 GPLv3 全文 |
+| `licenses/Stockfish-GPL-3.0.txt` | Stockfish 19 Lite JS/WASM、完整多线程 JS/WASM 及可选原生 Stockfish 19 后端的 GPLv3 全文 |
 | `licenses/chess.js-BSD-2-Clause.txt` | chess.js 的 BSD 2-Clause 版权与免责声明 |
 | `licenses/Lila-AGPL-3.0.txt`、`licenses/LILA-COPYING.md` | lila 的 AGPL-3.0 全文、逐项例外与美术/字体归属 |
 | `licenses/GPL-2.0.txt` | Cburnett 棋子 GPLv2+ 的 GPLv2 全文 |
@@ -65,8 +71,8 @@ Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源
 ## 6. 网络提供与再分发
 
 1. **本仓库的自写代码以 AGPL-3.0-or-later 发布。** 修改后通过网站或其他计算机网络向用户提供交互时，应依 AGPLv3 第 13 节向这些用户提供对应源码（Corresponding Source），包括所部署版本的修改和生成、安装所需内容，并保留 `LICENSE`、本清单和上游归属。仅仅公开原始仓库而隐藏实际部署的修改版，不足以履行该义务。
-2. **AGPL 不改变第三方的许可。** Chessground 继续按 GPL-3.0-or-later，Stockfish Lite 继续按 GPLv3，chess.js 继续按 BSD-2-Clause，棋子、字体和美术继续按各自许可。AGPLv3 与 GPLv3 可以按 AGPLv3 第 13 节组合；各组件仍应按自己的许可提供归属、许可文本及源码。
+2. **AGPL 不改变第三方的许可。** Chessground 继续按 GPL-3.0-or-later，Stockfish Lite 与完整多线程 WASM 继续按 GPLv3，chess.js 继续按 BSD-2-Clause，棋子、字体和美术继续按各自许可。AGPLv3 与 GPLv3 可以按 AGPLv3 第 13 节组合；各组件仍应按自己的许可提供归属、许可文本及源码。
 3. **构建产物不是新的专有层。** `dist/` 中的前端 bundle 含 GPL/AGPL 覆盖的 Chessground、lila 样式参考及原创模块；再分发构建产物或通过网络提供服务时应一并遵守这些义务。`dist/` 本身被忽略，由源码重新生成。
-4. **Lv999 原生二进制需按 GPLv3 分发。** 本仓库只提供控制代码，没有原生 Stockfish 可执行文件。若在玩家本地安装包、企业镜像或其他分发物中附带官方 Stockfish 19 二进制，应同时履行 GPLv3 的源码与许可提供义务，并保留上游归属；本项目的自写控制代码仍按 AGPL-3.0-or-later 提供。
+4. **Lv999 原生二进制需按 GPLv3 分发。** 本仓库只提供控制代码，没有原生 Stockfish 可执行文件。若在玩家本地安装包、企业镜像或其他分发物中附带官方 Stockfish 19 二进制，应同时履行 GPLv3 的源码与许可提供义务，并保留上游归属；本项目的自写控制代码仍按 AGPL-3.0-or-later 提供。在线部署完整多线程 Stockfish.js 时，同样应向上游对应版本提供源码获取途径、保留版权头并随构建发布本清单与许可文本；本项目通过固定的 Stockfish.js 发行版本和可复核 SHA-256 保持对应关系。
 
 上述内容为工程清点，不替代法律意见；正式对外发行前应由项目负责人或专业律师确认具体版本的合规材料。

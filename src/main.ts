@@ -35,11 +35,16 @@ import {
   shouldAnimateObservedAiMove,
   shouldSnapGround,
 } from './ground-animation';
-import { LV999_BACKEND_UNAVAILABLE_MESSAGE, lv999NoticeFor } from './lv999-notice';
+import {
+  LV999_BACKEND_UNAVAILABLE_MESSAGE,
+  LV999_WEB_LOADING_MESSAGE,
+  lv999NoticeFor,
+} from './lv999-notice';
 import { NativeChessEngine } from './native-engine';
 import { boardOrientation as orientationForSetup, viewingSide as viewForSetup } from './perspective';
 import { reconcileLv999Fog, toggleFogChoice } from './setup-fog';
 import { StockfishEngine, isAiLevel, type AiLevel, type StockfishMoveResult } from './stockfish';
+import { WEB_LV999_CONFIG, WebLv999Engine, webLv999FailureMessage } from './web-lv999';
 
 type Side = ChessColor;
 type PromotionRole = 'q' | 'r' | 'b' | 'n';
@@ -158,6 +163,7 @@ const fogGridEl = getEl<HTMLDivElement>('fog-grid');
 const chess = new Chess();
 const engine = new StockfishEngine();
 const nativeEngine = new NativeChessEngine();
+const webLv999Engine = new WebLv999Engine();
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const fogSurface = new FogSurface(boardSurfaceEl, reducedMotionQuery.matches);
 
@@ -180,9 +186,13 @@ let aiTimer: number | undefined;
 let aiLastMove: { side: Side; elapsedMs: number } | null = null;
 let announcementTimer: number | undefined;
 let copyFeedbackTimer: number | undefined;
-/** null while asking the local backend; true only after native Stockfish 19 reports ready. */
-let lv999Available: boolean | null = null;
+/** A ready runtime for Lv999; the exact native backend wins when it is deployed. */
+let lv999Runtime: 'native' | 'web' | null = null;
 let lv999Notice = LV999_BACKEND_UNAVAILABLE_MESSAGE;
+/** Static online deployment: download the full browser engine only if Lv999 is selected. */
+let lv999WebFallback = false;
+let lv999WebState: 'idle' | 'loading' | 'ready' | 'unavailable' = 'idle';
+let lv999WebNotice: string | null = null;
 let lv999StatusRequestId = 0;
 
 /* ───────────────────────── Small helpers ───────────────────────── */
@@ -765,6 +775,7 @@ function cancelAiSearch(): void {
   stopAiTimer();
   engine.cancel();
   nativeEngine.cancel();
+  webLv999Engine.cancel();
 }
 
 /**
@@ -824,11 +835,15 @@ async function runAiMove(requestId: number, side: Side, level: AiLevel, fens: re
     let elapsedMs: number;
     let ranking: string[];
     if (level === 999) {
-      const nativeResult = await nativeEngine.findBestMove(fens[0], 999, 1);
+      const lv999Result = lv999Runtime === 'native'
+        ? await nativeEngine.findBestMove(fens[0], 999, 1)
+        : lv999Runtime === 'web'
+          ? await webLv999Engine.findBestMove(fens[0])
+          : null;
       if (requestId !== aiRequestId) return;
-      if (!nativeResult) throw new Error('Local AI returned no move.');
-      elapsedMs = nativeResult.elapsedMs;
-      ranking = [nativeResult.move, ...nativeResult.candidates.map((candidate) => candidate.move)];
+      if (!lv999Result) throw new Error('Lv999 returned no move.');
+      elapsedMs = lv999Result.elapsedMs;
+      ranking = [lv999Result.move, ...lv999Result.candidates.map((candidate) => candidate.move)];
     } else if (fens.length > 1) {
       const startedAt = performance.now();
       const worlds: StockfishMoveResult[] = [];
@@ -1155,25 +1170,69 @@ function usesLv999(side: Side): boolean {
 }
 
 function lv999BlocksStart(): boolean {
-  return lv999Available !== true && (usesLv999('w') || usesLv999('b'));
+  return lv999Runtime === null && (usesLv999('w') || usesLv999('b'));
+}
+
+function lv999DisplayNotice(): string | null {
+  if (lv999WebFallback) {
+    if (lv999WebState === 'ready') return null;
+    if (lv999WebState === 'unavailable') return lv999WebNotice ?? LV999_BACKEND_UNAVAILABLE_MESSAGE;
+    return LV999_WEB_LOADING_MESSAGE;
+  }
+  return lv999Runtime === 'native' ? null : lv999Notice;
+}
+
+function prepareWebLv999(): void {
+  if (lv999WebState === 'loading' || lv999WebState === 'ready') return;
+  lv999WebState = 'loading';
+  lv999WebNotice = null;
+  syncLv999Availability();
+  void (async () => {
+    try {
+      await webLv999Engine.prepare();
+      lv999WebState = 'ready';
+      // The exact native backend wins if it became ready while the browser
+      // engine was still downloading/initialising.
+      if (lv999Runtime !== 'native') {
+        lv999Runtime = 'web';
+        lv999Notice = LV999_BACKEND_UNAVAILABLE_MESSAGE;
+      }
+    } catch (error) {
+      lv999WebState = 'unavailable';
+      lv999WebNotice = webLv999FailureMessage(error);
+    }
+    syncLv999Availability();
+    if (lv999WebState === 'ready') {
+      announce(`${WEB_LV999_CONFIG.engineLabel}已就绪，可以使用 Lv999 开始对局。`);
+    } else if (lv999WebNotice) {
+      announce(lv999WebNotice);
+    }
+  })();
 }
 
 /**
  * Keep the Lv999 option operable on an unsupported device so choosing it can
  * reveal the exact reason. The selection stays visible, but it can never start
- * a game until the local native Stockfish runtime is confirmed ready.
+ * a game until its selected Stockfish runtime is confirmed ready. On the
+ * static site, choosing Lv999 lazily starts the automatic full-engine download;
+ * other visitors and Lv1–Lv8 do not pay for that 95 MB transfer.
  */
 function syncLv999Availability(): void {
-  const unavailable = lv999Available === false;
+  const wanted = usesLv999('w') || usesLv999('b');
+  if (wanted && lv999Runtime === null && lv999WebFallback && lv999WebState === 'idle') {
+    prepareWebLv999();
+  }
+  const unavailable = lv999Runtime === null;
+  const noticeText = lv999DisplayNotice();
   for (const side of ['w', 'b'] as const) {
     const picker = side === 'w' ? whiteLevelPicker : blackLevelPicker;
     const notice = side === 'w' ? whiteLv999Notice : blackLv999Notice;
     const maxChoice = picker.querySelector<HTMLElement>('.level-choice-max');
     const copy = notice.querySelector<HTMLElement>('.lv999-notice-copy');
-    if (copy) copy.textContent = lv999Notice;
+    if (copy) copy.textContent = noticeText ?? '';
     maxChoice?.classList.toggle('is-unavailable', unavailable);
 
-    const showNotice = unavailable && usesLv999(side);
+    const showNotice = unavailable && noticeText !== null && usesLv999(side);
     notice.hidden = !showNotice;
     if (showNotice) picker.setAttribute('aria-describedby', notice.id);
     else picker.removeAttribute('aria-describedby');
@@ -1186,12 +1245,22 @@ async function refreshLv999Availability(): Promise<void> {
   try {
     const status = await nativeEngine.getStatus();
     if (requestId !== lv999StatusRequestId) return;
-    lv999Available = status.available;
-    lv999Notice = lv999NoticeFor(status) ?? LV999_BACKEND_UNAVAILABLE_MESSAGE;
+    if (status.available) {
+      lv999Runtime = 'native';
+      lv999WebFallback = false;
+      lv999Notice = LV999_BACKEND_UNAVAILABLE_MESSAGE;
+    } else if (lv999Runtime !== 'web') {
+      lv999Runtime = null;
+      lv999WebFallback = status.webFallback === true || status.hardware?.platform === 'browser';
+      lv999Notice = lv999NoticeFor(status) ?? LV999_BACKEND_UNAVAILABLE_MESSAGE;
+    }
   } catch {
     if (requestId !== lv999StatusRequestId) return;
-    lv999Available = false;
-    lv999Notice = LV999_BACKEND_UNAVAILABLE_MESSAGE;
+    if (lv999Runtime !== 'web') {
+      lv999Runtime = null;
+      lv999WebFallback = true;
+      lv999Notice = LV999_BACKEND_UNAVAILABLE_MESSAGE;
+    }
   }
   syncLv999Availability();
 }
@@ -1375,7 +1444,8 @@ setupForm.addEventListener('submit', (event) => {
   event.preventDefault();
   readDraftFromForm();
   if (lv999BlocksStart()) {
-    if (lv999Available === false) announce(lv999Notice);
+    const notice = lv999DisplayNotice();
+    if (notice) announce(notice);
     return;
   }
   startNewGame(draftSetup);

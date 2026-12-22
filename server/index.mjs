@@ -34,6 +34,13 @@ const MIME = new Map([
   ['.txt', 'text/plain; charset=utf-8'],
 ]);
 
+// Multithreaded full Stockfish.js (online Lv999) needs SharedArrayBuffer.
+const CROSS_ORIGIN_ISOLATION_HEADERS = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+
 function sendJson(res, statusCode, payload) {
   if (res.writableEnded || res.destroyed) return;
   const body = JSON.stringify(payload);
@@ -150,6 +157,7 @@ function serveStatic(req, res, pathname) {
     'Content-Length': stat.size,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
+    ...CROSS_ORIGIN_ISOLATION_HEADERS,
     // Hashed Vite assets can be cached; the HTML shell must always be fresh.
     'Cache-Control': ext === '.html' ? 'no-store' : absolute.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
   };
