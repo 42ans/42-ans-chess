@@ -710,7 +710,7 @@ function parseObservedFenRights(chess: Chess, color: Side): string {
 
 /**
  * Shape the observed position for a standard engine. Hidden pieces are absent.
- * Because Stockfish/Lc0 expect both kings, an unobserved enemy king is placed
+ * Because Stockfish expects both kings, an unobserved enemy king is placed
  * on a deterministic dark, empty square as a guess. This ghost is used only in
  * the engine input; the fog rules and referee never see it.
  */

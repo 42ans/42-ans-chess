@@ -7,13 +7,16 @@ const testDir = mkdtempSync(path.join(os.tmpdir(), 'lv999-runtime-test-'));
 process.env.LV999_TIMING_LOG = path.join(testDir, 'timing.jsonl');
 
 const {
-  GPU_QUALIFICATION,
-  LC0_NETWORKS,
+  HARDWARE_REQUIREMENT,
+  HARD_STOP_MS,
+  MOVE_TIME_MS,
   ROOT,
-  chooseLc0Network,
+  STOCKFISH_BINARY,
+  STOCKFISH_CONFIG,
   createEngineRuntime,
-  detectGpu,
-  isGpuQualified,
+  detectHardware,
+  isHardwareQualified,
+  planStockfish,
 } = await import('../server/engine-runtime.mjs');
 
 let checks = 0;
@@ -23,103 +26,113 @@ async function check(name, run) {
   console.log(`ok ${checks} - ${name}`);
 }
 
-const probe = (stdout, status = 0, stderr = '') => () => ({ status, stdout, stderr });
-
-await check('Lv999 policy is BT4-only with an inclusive 3 GiB total-VRAM tier', () => {
-  assert.equal(GPU_QUALIFICATION.minVramMiB, 3 * 1024);
-  assert.equal(GPU_QUALIFICATION.vendor, 'NVIDIA CUDA');
-  assert.deepEqual(LC0_NETWORKS.map((network) => network.id), ['BT4-it332']);
-  assert.equal(LC0_NETWORKS[0].file, 'BT4-1024x15x32h-swa-6147500-policytune-332.pb.gz');
-  assert.equal(LC0_NETWORKS[0].minVramMiB, 3072);
+const snapshot = (overrides = {}) => ({
+  platform: 'win32',
+  arch: 'x64',
+  logicalProcessors: 22,
+  totalMemoryMiB: 32_220,
+  availableMemoryMiB: 13_077,
+  ...overrides,
 });
 
-const optionalWeights = path.join(ROOT, 'vendor', 'lc0', 'weights', LC0_NETWORKS[0].file);
+await check('Lv999 is one fixed native Stockfish 19 CPU configuration', () => {
+  assert.equal(STOCKFISH_CONFIG.label, 'Stockfish 19 完整版');
+  assert.equal(STOCKFISH_CONFIG.threads, 20);
+  assert.equal(STOCKFISH_CONFIG.hashMiB, 4096);
+  assert.equal(STOCKFISH_CONFIG.skillLevel, 20);
+  assert.equal(STOCKFISH_CONFIG.uciLimitStrength, false);
+  assert.equal(STOCKFISH_CONFIG.multiPv, 1);
+  assert.equal(MOVE_TIME_MS, 4950);
+  assert.equal(STOCKFISH_CONFIG.moveTimeMs, MOVE_TIME_MS);
+  assert.equal(HARD_STOP_MS, 5500);
+  const plan = planStockfish();
+  assert.equal(plan.id, 'stockfish');
+  assert.equal(plan.config.threads, 20);
+  assert.equal(plan.config.hashMiB, 4096);
+  assert.equal(plan.config.moveTimeMs, 4950);
+});
+
+await check('hardware gate follows fixed threads, hash memory and total RAM needs', () => {
+  assert.equal(HARDWARE_REQUIREMENT.minLogicalProcessors, 20);
+  assert.equal(HARDWARE_REQUIREMENT.minTotalMemoryMiB, 16 * 1024);
+  assert.equal(HARDWARE_REQUIREMENT.minAvailableMemoryMiB, 6 * 1024);
+  assert.equal(HARDWARE_REQUIREMENT.threads, 20);
+  assert.equal(HARDWARE_REQUIREMENT.hashMiB, 4096);
+  assert.equal(isHardwareQualified(snapshot()), true);
+});
+
+await check('hardware detection accepts the inclusive CPU and RAM boundary', () => {
+  const hardware = detectHardware(() =>
+    snapshot({ logicalProcessors: 20, totalMemoryMiB: 16_384, availableMemoryMiB: 6_144 }),
+  );
+  assert.equal(hardware.qualified, true);
+  assert.equal(hardware.cpuQualified, true);
+  assert.equal(hardware.totalMemoryQualified, true);
+  assert.equal(hardware.availableMemoryQualified, true);
+  assert.match(hardware.reason, /至少 20 个逻辑处理器、16 GiB 总内存，且启动时至少 6 GiB 可用内存/);
+});
+
+await check('hardware detection identifies each shortfall without blaming a GPU', () => {
+  const cpuShort = detectHardware(() => snapshot({ logicalProcessors: 19 }));
+  assert.equal(cpuShort.cpuQualified, false);
+  assert.equal(cpuShort.qualified, false);
+  assert.match(cpuShort.reason, /可用逻辑处理器 19 个，低于 20 线程配置所需/);
+
+  const totalShort = detectHardware(() => snapshot({ totalMemoryMiB: 16_383 }));
+  assert.equal(totalShort.totalMemoryQualified, false);
+  assert.equal(totalShort.qualified, false);
+  assert.match(totalShort.reason, /16383 MiB，低于最低 16384 MiB（16 GiB）/);
+
+  const availableShort = detectHardware(() => snapshot({ availableMemoryMiB: 6_143 }));
+  assert.equal(availableShort.availableMemoryQualified, false);
+  assert.equal(availableShort.qualified, false);
+  assert.match(availableShort.reason, /当前可用内存 6143 MiB，低于启动所需的 6144 MiB（6 GiB）/);
+  assert.doesNotMatch(availableShort.reason, /显存|GPU|NVIDIA/);
+
+  const unknown = detectHardware(() => ({}));
+  assert.equal(unknown.logicalProcessors, 0);
+  assert.equal(unknown.totalMemoryMiB, 0);
+  assert.equal(unknown.availableMemoryMiB, 0);
+  assert.equal(unknown.qualified, false);
+});
+
+const optionalBinary = STOCKFISH_BINARY;
 if (existsSync(path.join(ROOT, 'vendor'))) {
-  await check('optional vendor contains only the BT4 network and no native Stockfish fallback', () => {
-    assert.deepEqual(readdirSync(path.join(ROOT, 'vendor')), ['lc0']);
-    const nets = [];
-    const walk = (dir) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) walk(full);
-        else if (entry.name.endsWith('.pb.gz')) nets.push(path.relative(path.join(ROOT, 'vendor'), full));
-      }
-    };
-    walk(path.join(ROOT, 'vendor'));
-    assert.deepEqual(nets, [path.join('lc0', 'weights', LC0_NETWORKS[0].file)]);
-    assert.equal(existsSync(path.join(ROOT, 'vendor', 'stockfish')), false);
+  await check('optional vendor contains only the native Stockfish 19 binary directory', () => {
+    assert.deepEqual(readdirSync(path.join(ROOT, 'vendor')), ['stockfish']);
+    assert.equal(existsSync(optionalBinary), true);
+    const files = readdirSync(path.join(ROOT, 'vendor', 'stockfish'));
+    assert.equal(files.length >= 1, true);
+    assert.equal(files.every((name) => /^stockfish/.test(name)), true);
   });
 } else {
-  console.log('skip - optional Lv999 runtime assets are not present');
+  console.log('skip - optional Lv999 Stockfish binary is not present');
 }
 
-await check('qualification uses total VRAM and accepts exactly 3072 MiB', () => {
-  assert.equal(isGpuQualified({ detected: true, memoryMiB: 3072, freeMiB: 64, computeCapability: 1 }), true);
-  assert.equal(isGpuQualified({ detected: true, memoryMiB: 3071, freeMiB: 3071, computeCapability: 12 }), false);
-  assert.equal(isGpuQualified({ detected: false, memoryMiB: 24_576 }), false);
-  assert.equal(isGpuQualified(null), false);
-  assert.equal(chooseLc0Network({ detected: true, memoryMiB: 3072 })?.id ?? null, existsSync(optionalWeights) ? 'BT4-it332' : null);
-  assert.equal(chooseLc0Network({ detected: true, memoryMiB: 3071 }), null);
-  assert.equal(chooseLc0Network({ detected: false, memoryMiB: 24_576 }), null);
-});
+const startFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
-await check('detectGpu accepts a 3072 MiB card even when very little VRAM is free', () => {
-  const gpu = detectGpu(probe('NVIDIA Test Card, 3072, 64, 8.6, 550.00\n'));
-  assert.equal(gpu.detected, true);
-  assert.equal(gpu.name, 'NVIDIA Test Card');
-  assert.equal(gpu.memoryMiB, 3072);
-  assert.equal(gpu.freeMiB, 64);
-  assert.equal(gpu.qualified, true);
-  assert.match(gpu.reason, /3072 MiB（3 GiB）显存门槛/);
-});
-
-await check('detectGpu rejects 3071 MiB and absent GPUs without throwing', () => {
-  const small = detectGpu(probe('NVIDIA Tiny, 2048, 1900, 8.6, 550.00\nNVIDIA JustShort, 3071, 2900, 8.9, 550.00\n'));
-  assert.equal(small.name, 'NVIDIA JustShort');
-  assert.equal(small.memoryMiB, 3071);
-  assert.equal(small.qualified, false);
-  assert.match(small.reason, /低于 Lv999 所需的 3072 MiB/);
-
-  const missing = detectGpu(probe('', 1, 'nvidia-smi: not found'));
-  assert.equal(missing.detected, false);
-  assert.equal(missing.qualified, false);
-  assert.match(missing.reason, /当前设备不足以支持 Lv999/);
-
-  const empty = detectGpu(probe('\n'));
-  assert.equal(empty.detected, false);
-  assert.equal(empty.qualified, false);
-});
-
-await check('detectGpu finds a qualifying card regardless of compute ordering or position', () => {
-  const output = [
-    'NVIDIA Fast Small, 2048, 1800, 9.0, 550.00',
-    'NVIDIA Test Mid, 4096, 3781, 8.6, 550.00',
-    'NVIDIA Older Large, 6144, 5000, 7.5, 550.00',
-  ].join('\n');
-  const gpu = detectGpu(probe(`${output}\n`));
-  assert.equal(gpu.name, 'NVIDIA Older Large');
-  assert.equal(gpu.memoryMiB, 6144);
-  assert.equal(gpu.gpuCount, 3);
-  assert.equal(gpu.qualified, true);
-});
-
-await check('an underpowered device reports Lv999 unavailable and refuses searches', async () => {
+await check('an underpowered CPU/RAM device reports unavailable and refuses searches', async () => {
   const runtime = await createEngineRuntime({
-    detectGpu: () => ({ detected: true, name: 'NVIDIA Tiny', memoryMiB: 2048, freeMiB: 1900, qualified: false, reason: 'test' }),
+    detectHardware: () =>
+      snapshot({ logicalProcessors: 12, totalMemoryMiB: 8192, availableMemoryMiB: 4096 }),
   });
   const status = await runtime.status();
   assert.equal(status.available, false);
   assert.equal(status.ready, false);
   assert.equal(status.engine, null);
-  assert.equal(status.lc0.available, false);
-  assert.equal(status.lc0.selected, false);
-  assert.equal(status.summary, 'Lv999：当前设备不足以支持');
-  assert.equal(status.notice, '当前设备不足以支持 Lv999 展开');
-  assert.match(status.reason, /当前设备不足以支持 Lv999，未改用其他引擎或网络/);
+  assert.equal(status.hardware.qualified, false);
+  assert.equal(status.requirements.minLogicalProcessors, 20);
+  assert.equal(status.stockfish.available, false);
+  assert.equal(status.stockfish.selected, false);
+  assert.equal(status.timing.targetMoveMs, 4950);
+  assert.equal(status.summary, 'Lv999：当前设备未达到 CPU 或内存要求');
+  assert.equal(status.notice, '当前设备未达到 Lv999 的 CPU 或内存要求，请改用 Lv1–Lv8。');
+  assert.match(status.reason, /未启动引擎或回退到其他引擎/);
+  assert.doesNotMatch(status.reason, /显存|GPU|NVIDIA/);
   assert.equal(status.timing.stats.count, 0);
   await assert.rejects(
-    runtime.findBestMove('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'underpowered-test'),
-    /仅支持满足显存要求的 NVIDIA CUDA 显卡与 BT4/,
+    runtime.findBestMove(startFen, 'underpowered-test'),
+    /需要原生完整版 Stockfish 19、至少 20 个可用逻辑处理器、16 GiB 总内存/,
   );
   await runtime.shutdown();
 
@@ -127,8 +140,33 @@ await check('an underpowered device reports Lv999 unavailable and refuses search
   assert.equal(records.length, 1);
   assert.equal(records[0].type, 'session');
   assert.equal(records[0].engine, null);
-  assert.equal(records[0].network, null);
+  assert.equal(records[0].threads, 20);
+  assert.equal(records[0].hashMiB, 4096);
 });
+
+if (existsSync(optionalBinary)) {
+  await check('optional local full Stockfish starts with the exact ready configuration', async () => {
+    const runtime = await createEngineRuntime({ detectHardware: () => snapshot() });
+    try {
+      const status = await runtime.status();
+      assert.equal(status.available, true);
+      assert.equal(status.ready, true);
+      assert.equal(status.engine, 'stockfish');
+      assert.equal(status.stockfish.threads, 20);
+      assert.equal(status.stockfish.hashMiB, 4096);
+      assert.equal(status.stockfish.skillLevel, 20);
+      assert.equal(status.stockfish.uciLimitStrength, false);
+      assert.equal(status.timing.targetMoveMs, 4950);
+      assert.match(status.summary, /Stockfish 19 完整版 · 20 线程 · 4096 MiB 哈希 · 每步 4.95 秒/);
+      assert.match(status.diagnostics.detectedEngineName, /^Stockfish 19\b/);
+      assert.equal(status.notice, null);
+    } finally {
+      await runtime.shutdown();
+    }
+  });
+} else {
+  console.log('skip - optional local full Stockfish binary is not present');
+}
 
 rmSync(testDir, { recursive: true, force: true });
 console.log(`\n${checks} engine-runtime checks passed`);

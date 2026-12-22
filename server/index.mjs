@@ -166,7 +166,7 @@ function serveStatic(req, res, pathname) {
   stream.pipe(res);
 }
 
-console.log('[lv999] 正在检测 GPU 并初始化原生引擎……');
+console.log('[lv999] 正在检测 CPU 与内存并初始化原生完整版 Stockfish 19……');
 const runtime = await createEngineRuntime();
 const initialStatus = await runtime.status();
 console.log(`[lv999] ${initialStatus.summary}`);

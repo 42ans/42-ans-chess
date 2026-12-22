@@ -41,7 +41,7 @@ check('parses mate scores and ignores bounds, strings and move-less lines', () =
   assert.equal(parseUciCandidate('info depth 5 score cp 30 nodes 50'), null);
 });
 
-check('collector commits a complete Lc0-style MultiPV batch', () => {
+check('collector commits a complete Stockfish-style MultiPV batch', () => {
   const collector = new CandidateCollector(2);
   collector.accept('info depth 5 seldepth 10 time 100 nodes 50 score cp 10 nps 5 multipv 1 pv d2d4 d7d5');
   collector.accept('info depth 5 seldepth 10 time 100 nodes 50 score cp 9 nps 5 multipv 2 pv g1f3 d7d5');

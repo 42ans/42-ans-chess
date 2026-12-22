@@ -8,7 +8,7 @@
 
 # 42-ans-chess
 
-一个可独立嵌入或自行部署的国际象棋 Web 模块：使用 **Chessground** 处理棋盘交互、**chess.js** 判定规则，支持双方独立的战争迷雾、真人与 AI 对弈、本地浏览器 AI，以及可选的本地 Lv999 原生引擎后端。
+一个可独立嵌入或自行部署的国际象棋 Web 模块：使用 **Chessground** 处理棋盘交互、**chess.js** 判定规则，支持双方独立的战争迷雾、真人与 AI 对弈、本地浏览器 AI，以及可选的玩家本机原生完整版 Stockfish 19 后端（Lv999）。
 
 本仓库以 **AGPL-3.0-or-later** 发布。第三方组件、美术、字体及可选引擎的归属和许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
@@ -17,7 +17,7 @@
 - **完整棋规与终局判断**：合法着法、将军、将杀、逼和、重复局面、认输、升变与终局揭示由 `chess.js` 和自写状态机处理。
 - **按方战争迷雾**：战争迷雾默认关闭，可在对局设置中为每一方单独开启。开启后双方拥有独立视野；整格纯黑表示未探索，整格灰幕表示当前可见的对手棋子，开局己方区域可见。战争迷雾只控制可见性与 AI 输入，真实棋规和局面保持完整；将军与终局按真实棋盘判定，但不会通过迷雾界面泄露不可见棋子。
 - **迷雾中的 AI**：AI 只拿到该方观察到的局面及必要的候选处理；真实局面上的非法意图会被裁判拒绝，不会改棋盘或泄露隐藏单位。
-- **多档本地 AI**：Lv1–Lv8 在浏览器内通过 Stockfish Lite 单线程 WASM 运行，无需后端；可选 Lv999 使用后端控制的 Lc0 GPU 引擎。
+- **多档本地 AI**：Lv1–Lv8 在浏览器内通过 Stockfish Lite 单线程 WASM 运行，无需后端；Lv999 由玩家本机的原生完整版 Stockfish 19 运行，固定 **20 线程、4096 MiB 哈希、Skill 20、每步 4.95 秒**，不使用 VPS 的算力或显卡。
 - **棋盘几何一致**：画布、棋盘、棋子、落点与迷雾网格共用按设备像素对齐的尺寸；落点悬停用真实指针坐标和棋盘实时矩形命中，不依赖多层的 CSS `:hover` 对齐。
 - **视角与迷雾动画**：只有一名真人时始终显示该真人一方（白方真人或黑方真人）的视角；双 AI 时固定显示白方视角，不在黑方回合切入黑方迷雾。双方都是真人时，轮到哪一方就显示哪一方的视角；迷雾颜色在换边时平滑渐变，不会瞬间跳变。系统启用“减少动态效果”时直接切换。
 - **迷雾下的走子动画**：玩家自己的走子保留动画，AI 走子若被玩家完整观察也按真实起点和终点播放动画。只有被迷雾遮蔽的 AI 走子、纯显隐变化和对局揭示才直接刷新棋子快照，不让差异动画把“一个棋子被遮住、另一个棋子显露”误连成一次不存在的滑动。迷雾明暗本身仍按上一条平滑过渡，减少动态效果时仍直接切换。
@@ -52,24 +52,35 @@ Worker、棋盘贴图和动态棋子图标都从 Vite 的 `BASE_URL` 派生，�
 
 ## 可选的 Lv999 后端
 
-仓库只包含控制代码，不包含原生 Lc0 二进制、NVIDIA 动态库或权重。要启用 Lv999，请自行从 [Lc0 上游](https://github.com/LeelaChessZero/lc0/releases/tag/v0.32.1) 取得 Windows CUDA12 发行包，并准备所配置的 BT4-it332 权重，按以下布局放入本地（这些路径已被 Git 忽略）：
+仓库只包含控制代码，不包含原生 Stockfish 可执行文件。要启用 Lv999，请从 [Stockfish 官方发行页](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19) 取得完整的 **Stockfish 19 universal** 原生构建；它不是浏览器里的 Lite WASM，而是带完整 NNUE、支持多线程与 UCI `Hash` 的进程。放入以下本地目录（`vendor/` 已被 Git 忽略）：
 
 ```text
 vendor/
-  lc0/
-    win-cuda12/        # 完整上游发行包：lc0.exe、CUDA 运行库、许可文件等
-    weights/
-      BT4-1024x15x32h-swa-6147500-policytune-332.pb.gz
+  stockfish/
+    stockfish.exe                              # Windows：官方 x86-64 完整构建重命名为此
+    stockfish-linux-x86-64-universal           # Linux / WSL：官方 universal 二进制
 ```
 
-运行时仅在检测到 NVIDIA CUDA 设备、总显存至少 3072 MiB，并且 Lc0 与权重均存在时启用；否则保持不可用且不回退到其他引擎。WSL 下调用 Windows 构建时，代码会通过 `WSL_DISTRO_NAME` 转换权重路径。Lc0 的 GPLv3-or-later、NVIDIA 运行库的再分发限制与 BT4 权重的独立授权需要分别遵守；正式发布前请确认权重授权。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+也可以设置 `LV999_STOCKFISH_PATH` 指向其他本地安装位置。运行时是 `npm run preview`（或 `node server/index.mjs`）在本机同时托管页面与 `/api/engine/*`；纯静态托管没有这个进程，因此线上静态演示中 Lv999 仍会显示未部署原生引擎。
+
+**固定引擎配置**：`UCI_LimitStrength=false`、`Skill Level=20`、`MultiPV=1`、`Threads=20`、`Hash=4096`、`go movetime 4950`。实测同一台 Core Ultra 7 155H 笔记本上每步墙钟约 4.95 秒，正常局面可达 19–29 层；Lv999 不会偷偷减少线程、哈希或回退到其它引擎。
+
+**硬件门槛**（均为包含边界）：
+
+| 项目 | 最低要求 | 依据 |
+|---|---:|---|
+| CPU 逻辑处理器 | 20 个可用逻辑处理器 | 固定 `Threads=20`，不能在只有 16 线程的机器上超额塞入 20 个工作线程还宣称满配 |
+| 总内存 | 16 GiB（16384 MiB） | 实测该配置引擎 RSS 约 **4987 MiB（约 4.87 GiB）**；还需给浏览器、Node 与系统留余量 |
+| 启动时可用内存 | 6 GiB（6144 MiB） | 低于此值时引擎的 4096 MiB 哈希与完整 NNUE 工作集会挤压系统；关闭占内存的程序后重试 |
+
+16 GiB 是总内存的硬门槛，32 GiB 更从容；门槛不检查显卡，也不再要求 NVIDIA CUDA。若 CPU、总内存或当前可用内存任一项不达标，后端返回准确的不可用原因，Lv999 保持不可用，不回退到其他档位。原生 Stockfish 以 GPLv3 发布；再分发二进制时需随附对应源码与许可，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 隐私与仓库边界
 
 本仓库只放源码、锁文件、许可、小型浏览器运行资产和本说明。以下内容被有意排除并列入 `.gitignore`：
 
 - `node_modules/`、`dist/`、`coverage/` 与其他构建缓存；
-- `vendor/`、权重 `*.pb.gz` 及可选引擎二进制；
+- `vendor/` 及可选的原生引擎二进制；
 - 运行时生成的 `lv999-timing.jsonl` 或其他 `*.jsonl`、`*.log`。该日志可能包含实际走子 FEN、着法、耗时与运行标识，只应留在受控的本地环境中；
 - 截图目录 `docs/`、编辑器与系统文件、`.env*`、证书、私钥等本地材料。
 
@@ -88,7 +99,7 @@ src/
   setup-fog.ts       对局设置中迷雾开关的启用状态与 Lv999 切换规则
   lv999-notice.ts    Lv999 可用性提示文案
   stockfish.ts       浏览器 WASM 引擎队列
-  native-engine.ts   可选 Lv999 的前端客户端
+  native-engine.ts   Lv999 本机原生 Stockfish 的前端客户端
   ai-move.ts         UCI 评分与候选选择
   ai-ensemble.ts     多候选聚合
   board.css/styles.css
@@ -100,7 +111,7 @@ licenses/            上游许可原文
 
 ## 测试范围
 
-`npm test` 不要求真实 GPU 或联网下载引擎：覆盖 AI 候选解析与选择、迷雾规则、64 格几何与分数 DPR、视角、迷雾下的动画刷新条件与设置交互状态、Lv999 提示文案、运行时硬件门槛解析；缺少可选 `vendor/` 时只跳过该可选资产目录的清点，核心检查仍执行。构建检查为 `npm run build`（`tsc --noEmit && vite build`）。
+`npm test` 不要求真实原生引擎或联网下载：覆盖 AI 候选解析与选择、迷雾规则、64 格几何与分数 DPR、视角、迷雾下的动画刷新条件与设置交互状态、Lv999 提示文案、CPU/内存门槛与 Stockfish 配置策略；缺少可选 `vendor/` 时只跳过实际二进制启动与目录清点检查，核心检查仍执行。构建检查为 `npm run build`（`tsc --noEmit && vite build`）。
 
 ## 许可与网络提供服务
 

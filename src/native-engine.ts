@@ -1,27 +1,40 @@
 /**
  * Browser client for the local Lv999 native backend.
  *
- * Levels 1–8 never use this client. A request carries one FEN and a unique job
- * id; cancelling aborts the fetch and tells the backend to stop only that job,
- * so an old turn can never stop a newly started search.
+ * Levels 1–8 never use this client. Lv999 is the native full Stockfish 19
+ * process on the player's CPU. A request carries one FEN and a unique job id;
+ * cancelling aborts the fetch and tells the backend to stop only that job, so
+ * an old turn can never stop a newly started search.
  */
 import type { EngineCandidate } from './ai-move';
 
-export interface NativeGpuInfo {
-  detected: boolean;
-  name?: string;
-  memoryMiB?: number;
-  freeMiB?: number;
-  computeCapability?: number | null;
-  qualified?: boolean;
+export interface NativeHardwareInfo {
+  platform: string;
+  arch: string;
+  logicalProcessors: number;
+  totalMemoryMiB: number;
+  availableMemoryMiB: number;
+  cpuQualified: boolean;
+  totalMemoryQualified: boolean;
+  availableMemoryQualified: boolean;
+  qualified: boolean;
   reason: string;
+}
+
+export interface NativeHardwareRequirement {
+  minLogicalProcessors: number;
+  minTotalMemoryMiB: number;
+  minAvailableMemoryMiB: number;
+  threads: number;
+  hashMiB: number;
 }
 
 export interface NativeTimingSample {
   seq: number;
   at: string;
-  engine: 'lc0' | null;
-  network: string | null;
+  engine: 'stockfish' | null;
+  threads: number | null;
+  hashMiB: number | null;
   outcome: 'ok' | 'cancelled' | 'empty' | 'error';
   elapsedMs: number;
   budgetMs: number;
@@ -50,17 +63,18 @@ export interface NativeEngineStatus {
   level: 999;
   ready: boolean;
   available: boolean;
-  engine: 'lc0' | null;
+  engine: 'stockfish' | null;
   engineLabel: string;
   backendLabel: string;
   selectedBy: 'auto' | 'override';
   reason: string;
   /**
    * Optional user-facing notice for an unavailable deployment. It distinguishes
-   * a missing native backend from a probed device that misses the GPU gate.
+   * a missing native backend from a probed device that misses the CPU/RAM gate.
    */
   notice?: string | null;
-  gpu: NativeGpuInfo;
+  hardware: NativeHardwareInfo;
+  requirements: NativeHardwareRequirement;
   timing: {
     targetMoveMs: number;
     hardStopMs: number;
@@ -70,12 +84,16 @@ export interface NativeEngineStatus {
     stats?: NativeTimingStats;
     recent?: NativeTimingSample[];
   };
-  lc0?: {
+  stockfish?: {
     available: boolean;
     selected: boolean;
-    network?: string;
-    networkFile?: string;
-    minVramMiB?: number;
+    binaryFile?: string;
+    binaryPresent?: boolean;
+    threads?: number;
+    hashMiB?: number;
+    skillLevel?: number;
+    uciLimitStrength?: boolean;
+    moveTimeMs?: number;
     reason?: string;
   };
   diagnostics?: {
@@ -143,7 +161,7 @@ export class NativeChessEngine {
       const response = await fetch(`${API_BASE}/status`, { cache: 'no-store', signal: controller.signal });
       if (!response.ok) throw new Error(`Lv999 status HTTP ${response.status}`);
       const payload = (await response.json()) as Partial<NativeEngineStatus>;
-      if (typeof payload.available !== 'boolean' || typeof payload.summary !== 'string' || !payload.gpu || !payload.timing) {
+      if (typeof payload.available !== 'boolean' || typeof payload.summary !== 'string' || !payload.timing) {
         throw new Error('Lv999 status response is incomplete.');
       }
       return payload as NativeEngineStatus;
@@ -153,7 +171,7 @@ export class NativeChessEngine {
   }
 
   /** Resolve to null when this search was intentionally cancelled. */
-  async findBestMove(fen: string, level: 999, multiPv = 1): Promise<NativeMoveResult | null> {
+  async findBestMove(fen: string, level: 999, _multiPv = 1): Promise<NativeMoveResult | null> {
     if (this.active) this.cancel();
     const controller = new AbortController();
     const jobId = newJobId();
@@ -167,7 +185,8 @@ export class NativeChessEngine {
       const response = await fetch(`${API_BASE}/move`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fen, level, jobId, multiPv }),
+        // Lv999 is the fixed full-strength Stockfish configuration: MultiPV 1.
+        body: JSON.stringify({ fen, level, jobId, multiPv: 1 }),
         cache: 'no-store',
         signal: controller.signal,
       });

@@ -180,7 +180,7 @@ let aiTimer: number | undefined;
 let aiLastMove: { side: Side; elapsedMs: number } | null = null;
 let announcementTimer: number | undefined;
 let copyFeedbackTimer: number | undefined;
-/** null while asking the local backend; true only after BT4 reports ready. */
+/** null while asking the local backend; true only after native Stockfish 19 reports ready. */
 let lv999Available: boolean | null = null;
 let lv999Notice = LV999_BACKEND_UNAVAILABLE_MESSAGE;
 let lv999StatusRequestId = 0;
@@ -824,7 +824,7 @@ async function runAiMove(requestId: number, side: Side, level: AiLevel, fens: re
     let elapsedMs: number;
     let ranking: string[];
     if (level === 999) {
-      const nativeResult = await nativeEngine.findBestMove(fens[0], 999, FOG_AI_CANDIDATES);
+      const nativeResult = await nativeEngine.findBestMove(fens[0], 999, 1);
       if (requestId !== aiRequestId) return;
       if (!nativeResult) throw new Error('Local AI returned no move.');
       elapsedMs = nativeResult.elapsedMs;
@@ -1161,7 +1161,7 @@ function lv999BlocksStart(): boolean {
 /**
  * Keep the Lv999 option operable on an unsupported device so choosing it can
  * reveal the exact reason. The selection stays visible, but it can never start
- * a game until the local BT4 runtime is confirmed ready.
+ * a game until the local native Stockfish runtime is confirmed ready.
  */
 function syncLv999Availability(): void {
   const unavailable = lv999Available === false;

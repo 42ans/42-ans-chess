@@ -1,26 +1,25 @@
 /**
- * Lv999 native-engine runtime.
+ * Lv999 native-engine runtime: official full Stockfish 19 on the player's CPU.
  *
  * Policy:
- *  - Lv999 has exactly one engine configuration: Lc0 v0.32.1 on its NVIDIA
- *    CUDA12 backend with the Very Large BT4-it332 network. There is no second
- *    network, Stockfish fallback, or environment override.
- *  - The machine must expose an NVIDIA CUDA GPU whose total VRAM is at least
- *    3 GiB (3072 MiB). The threshold is inclusive; free VRAM and compute
- *    capability are not part of the gate. If no such GPU is present, Lv999
- *    stays unavailable. The browser shows its device-capability notice.
- *  - A qualified GPU still needs the optional Lc0 runtime and BT4 weights in
- *    vendor/. A missing/failed runtime also leaves Lv999 unavailable; it never
- *    switches to another engine or network.
- *  - A short warm-up search runs before the backend reports ready so the first
- *    user-visible move does not pay the CUDA weights/kernel initialisation cost.
- *  - Every real Lv999 search is recorded by the per-move timing monitor to
- *    stdout and to an append-only JSONL file. Search budget and watchdog values
- *    are unchanged: 8.2 s requested, stop at 9.6 s, force-kill 0.25 s later.
+ *  - Lv999 has exactly one configuration: Stockfish 19 full NNUE, Skill 20,
+ *    UCI_LimitStrength=false, MultiPV=1, 20 worker threads, 4096 MiB hash and
+ *    `go movetime 4950`. There is no GPU backend, network selector, weaker
+ *    fallback or environment override of these engine settings.
+ *  - The local machine must expose at least 20 logical processors so the fixed
+ *    20-thread configuration is not oversubscribed. It must have at least
+ *    16 GiB total RAM and at least 6 GiB currently available at startup.
+ *    Measured engine RSS at this configuration is about 4.9 GiB (4.87 GiB);
+ *    the additional headroom covers Node, the browser, the OS and hash growth.
+ *  - A qualifying machine still needs the optional upstream Stockfish binary
+ *    at vendor/stockfish/. Missing/broken runtime leaves Lv999 unavailable; it
+ *    never silently changes tier or substitutes a weaker browser engine.
+ *  - The native process starts with a tiny warm-up search, then every real
+ *    move is recorded to stdout and the append-only timing log. The watchdog
+ *    only intervenes if a search does not return after the 4.95 s target.
  *
- * Levels 1–8 do not come through here; they remain in the in-page WASM worker.
+ * Levels 1–8 do not come here; they remain in the in-page WASM worker.
  */
-import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync } from 'node:fs';
 import os from 'node:os';
@@ -30,182 +29,163 @@ import { EngineCancelledError, EngineUnavailableError, UciEngine } from './uci-e
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TIMING_LOG_FILE = process.env.LV999_TIMING_LOG?.trim() || path.join(ROOT, 'lv999-timing.jsonl');
-const Lc0_START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const MIB = 1024 * 1024;
 
-export const MOVE_TIME_MS = 8_200;
-export const HARD_STOP_MS = 9_600;
-export const STOP_KILL_MS = 250;
-export const MAX_MOVE_MS = 10_000;
-export const LC0_WARMUP_MS = 1_000;
-/** Startup allowance only: large weights and GPU kernels may load slowly on some filesystems. */
-export const LC0_WARMUP_HARD_STOP_MS = 30_000;
-
-export const GPU_QUALIFICATION = Object.freeze({
-  minVramMiB: 3 * 1024,
-  vendor: 'NVIDIA CUDA',
+/** Engine configuration: the single Lv999 definition. */
+export const STOCKFISH_CONFIG = Object.freeze({
+  id: 'stockfish',
+  label: 'Stockfish 19 完整版',
+  threads: 20,
+  hashMiB: 4096,
+  skillLevel: 20,
+  uciLimitStrength: false,
+  multiPv: 1,
+  moveTimeMs: 4950,
 });
 
-const LC0_DIR = path.join(ROOT, 'vendor', 'lc0');
-export const LC0_BINARY = path.join(LC0_DIR, 'win-cuda12', 'lc0.exe');
-
 /**
- * The only configured Lv999 network is Very Large BT4-it332. `minVramMiB` is
- * the product's inclusive gate (3 GiB / 3072 MiB), independent of currently
- * free VRAM. Runtime assets are optional and are not distributed in this
- * repository.
- * https://lczero.org/play/networks/bestnets/
+ * Hardware gate. The fixed configuration uses 20 threads and a 4096 MiB
+ * transposition table. The full NNUE process measured about 4987 MiB RSS while
+ * searching with those settings. Requiring 16 GiB total RAM leaves useful
+ * room for Windows/browser/Node, and requiring 6 GiB available at startup
+ * prevents launching when the engine cannot fit without heavy swapping.
  */
-export const LC0_NETWORKS = Object.freeze([
-  {
-    id: 'BT4-it332',
-    size: 'Very Large',
-    label: 'Very Large · BT4-it332（1024×15，365 MB 权重）',
-    file: 'BT4-1024x15x32h-swa-6147500-policytune-332.pb.gz',
-    minVramMiB: GPU_QUALIFICATION.minVramMiB,
-  },
-]);
+export const HARDWARE_REQUIREMENT = Object.freeze({
+  minLogicalProcessors: 20,
+  minTotalMemoryMiB: 16 * 1024,
+  minAvailableMemoryMiB: 6 * 1024,
+  threads: STOCKFISH_CONFIG.threads,
+  hashMiB: STOCKFISH_CONFIG.hashMiB,
+});
 
-function parseNumber(value) {
-  const number = Number.parseFloat(value);
-  return Number.isFinite(number) ? number : null;
+export const MOVE_TIME_MS = STOCKFISH_CONFIG.moveTimeMs;
+/** Send UCI stop only if the fixed-time search has clearly failed to return. */
+export const HARD_STOP_MS = 5_500;
+export const STOP_KILL_MS = 500;
+export const MAX_MOVE_MS = HARD_STOP_MS + STOP_KILL_MS;
+export const STOCKFISH_WARMUP_MS = 100;
+export const STOCKFISH_WARMUP_HARD_STOP_MS = 5_000;
+
+function stockfishBinaryName() {
+  if (process.platform === 'win32') return 'stockfish.exe';
+  if (process.platform === 'linux') return 'stockfish-linux-x86-64-universal';
+  return 'stockfish';
 }
 
-function parseCompute(value) {
-  const match = String(value).match(/^(\d+)\.(\d+)$/);
-  if (!match) return null;
-  return Number(`${match[1]}.${match[2]}`);
-}
+/** Optional upstream binary location. `LV999_STOCKFISH_PATH` is for nonstandard local installs only. */
+export const STOCKFISH_BINARY =
+  process.env.LV999_STOCKFISH_PATH?.trim() || path.join(ROOT, 'vendor', 'stockfish', stockfishBinaryName());
 
-/** The Lv999 hardware gate is intentionally limited to the GPU's total VRAM. */
-export function isGpuQualified(gpu) {
-  return Boolean(gpu?.detected) && (gpu.memoryMiB ?? 0) >= GPU_QUALIFICATION.minVramMiB;
-}
-
-/**
- * Read the actual GPUs exported to WSL. nvidia-smi only reports NVIDIA GPUs;
- * an absent tool/device or a stale driver is a normal "Lv999 unavailable"
- * state, not a crash. `run` is injectable for deterministic threshold tests.
- */
-export function detectGpu(run = spawnSync) {
-  const query = run(
-    'nvidia-smi',
-    ['--query-gpu=name,memory.total,memory.free,compute_cap,driver_version', '--format=csv,noheader,nounits'],
-    { encoding: 'utf8', timeout: 8_000, windowsHide: true },
-  );
-  if (query.error || query.status !== 0) {
-    return {
-      detected: false,
-      queryError: query.error?.message || query.stderr?.trim() || `nvidia-smi exit ${query.status}`,
-      qualified: false,
-      reason: '未检测到可用的 NVIDIA CUDA GPU，当前设备不足以支持 Lv999。',
-    };
-  }
-  const gpus = String(query.stdout)
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [name = '', total, free, compute, driver = ''] = line.split(',').map((part) => part.trim());
-      const memoryMiB = Math.round(parseNumber(total) ?? 0);
-      const freeMiB = Math.round(parseNumber(free) ?? 0);
-      const computeCapability = parseCompute(compute);
-      return { name, memoryMiB, freeMiB, computeCapability, driver };
-    })
-    .filter((gpu) => gpu.name && gpu.memoryMiB > 0);
-  if (!gpus.length) {
-    return {
-      detected: false,
-      queryError: 'nvidia-smi returned no GPU rows',
-      qualified: false,
-      reason: 'nvidia-smi 未返回可用 GPU，当前设备不足以支持 Lv999。',
-    };
-  }
-  // Any one qualifying card is enough. Prefer the largest VRAM, then the
-  // higher compute capability, instead of letting compute order hide a card
-  // that meets the memory requirement.
-  gpus.sort((a, b) => b.memoryMiB - a.memoryMiB || (b.computeCapability ?? 0) - (a.computeCapability ?? 0));
-  const best = gpus[0];
-  const qualified = isGpuQualified({ detected: true, memoryMiB: best.memoryMiB });
-  const reason = qualified
-    ? `${best.name}（${best.memoryMiB} MiB 显存）达到 ${GPU_QUALIFICATION.minVramMiB} MiB（3 GiB）显存门槛，可使用 Lv999 的 BT4。`
-    : `${best.name} 仅 ${best.memoryMiB} MiB 显存，低于 Lv999 所需的 ${GPU_QUALIFICATION.minVramMiB} MiB（3 GiB）。`;
+function defaultHardwareSnapshot() {
   return {
-    detected: true,
-    name: best.name,
-    vendor: 'NVIDIA',
-    memoryMiB: best.memoryMiB,
-    freeMiB: best.freeMiB,
-    computeCapability: best.computeCapability,
-    driver: best.driver,
-    gpuCount: gpus.length,
+    platform: process.platform,
+    arch: process.arch,
+    logicalProcessors:
+      typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length,
+    totalMemoryMiB: Math.floor(os.totalmem() / MIB),
+    availableMemoryMiB: Math.floor(os.freemem() / MIB),
+  };
+}
+
+/**
+ * Inspect real CPU/RAM resources. `readSnapshot` is injectable for deterministic
+ * threshold tests; production always reads the local operating system.
+ */
+export function detectHardware(readSnapshot = defaultHardwareSnapshot) {
+  const snapshot = readSnapshot() ?? {};
+  const platform = typeof snapshot.platform === 'string' ? snapshot.platform : process.platform;
+  const arch = typeof snapshot.arch === 'string' ? snapshot.arch : process.arch;
+  const logicalProcessors = Number.isFinite(snapshot.logicalProcessors)
+    ? Math.max(0, Math.floor(snapshot.logicalProcessors))
+    : 0;
+  const totalMemoryMiB = Number.isFinite(snapshot.totalMemoryMiB)
+    ? Math.max(0, Math.floor(snapshot.totalMemoryMiB))
+    : 0;
+  const availableMemoryMiB = Number.isFinite(snapshot.availableMemoryMiB)
+    ? Math.max(0, Math.floor(snapshot.availableMemoryMiB))
+    : 0;
+
+  const cpuQualified = logicalProcessors >= HARDWARE_REQUIREMENT.minLogicalProcessors;
+  const totalMemoryQualified = totalMemoryMiB >= HARDWARE_REQUIREMENT.minTotalMemoryMiB;
+  const availableMemoryQualified = availableMemoryMiB >= HARDWARE_REQUIREMENT.minAvailableMemoryMiB;
+  const qualified = cpuQualified && totalMemoryQualified && availableMemoryQualified;
+  const unmet = [];
+  if (!cpuQualified) {
+    unmet.push(
+      `可用逻辑处理器 ${logicalProcessors} 个，低于 20 线程配置所需的 ${HARDWARE_REQUIREMENT.minLogicalProcessors} 个`,
+    );
+  }
+  if (!totalMemoryQualified) {
+    unmet.push(
+      `总内存 ${totalMemoryMiB} MiB，低于最低 ${HARDWARE_REQUIREMENT.minTotalMemoryMiB} MiB（16 GiB）`,
+    );
+  }
+  if (!availableMemoryQualified) {
+    unmet.push(
+      `当前可用内存 ${availableMemoryMiB} MiB，低于启动所需的 ${HARDWARE_REQUIREMENT.minAvailableMemoryMiB} MiB（6 GiB）；请关闭占用内存的程序后重试`,
+    );
+  }
+  const reason = qualified
+    ? `检测到 ${logicalProcessors} 个可用逻辑处理器、${totalMemoryMiB} MiB 总内存（当前可用 ${availableMemoryMiB} MiB），达到 Lv999 要求：至少 20 个逻辑处理器、16 GiB 总内存，且启动时至少 6 GiB 可用内存。`
+    : `当前设备未达到 Lv999 硬件要求：${unmet.join('；')}。`;
+  return {
+    platform,
+    arch,
+    logicalProcessors,
+    totalMemoryMiB,
+    availableMemoryMiB,
+    cpuQualified,
+    totalMemoryQualified,
+    availableMemoryQualified,
     qualified,
     reason,
   };
 }
 
-/** Convert an ext4 path to what the Windows CUDA build of Lc0 understands under WSL interop. */
-function windowsPathForLc0(linuxPath) {
-  if (!process.env.WSL_DISTRO_NAME) return linuxPath;
-  return `\\\\wsl.localhost\\${process.env.WSL_DISTRO_NAME}${linuxPath.replaceAll('/', '\\')}`;
+export function isHardwareQualified(snapshot) {
+  return (
+    Number(snapshot?.logicalProcessors) >= HARDWARE_REQUIREMENT.minLogicalProcessors &&
+    Number(snapshot?.totalMemoryMiB) >= HARDWARE_REQUIREMENT.minTotalMemoryMiB &&
+    Number(snapshot?.availableMemoryMiB) >= HARDWARE_REQUIREMENT.minAvailableMemoryMiB
+  );
 }
 
-export function chooseLc0Network(gpu) {
-  if (!gpu?.detected) return null;
-  const vram = gpu.memoryMiB ?? 0;
-  for (const network of LC0_NETWORKS) {
-    const absolutePath = path.join(LC0_DIR, 'weights', network.file);
-    if (vram >= network.minVramMiB && existsSync(absolutePath)) {
-      return { ...network, absolutePath };
-    }
-  }
-  return null;
-}
-
-export function planLc0(gpu) {
-  const network = chooseLc0Network(gpu);
-  if (!network) return null;
-  const logicalCpus = os.cpus()?.length ?? 2;
-  const threads = Math.max(2, Math.min(8, Math.floor(logicalCpus / 2)));
+export function planStockfish() {
   return {
-    id: 'lc0',
-    engineLabel: 'Lc0 v0.32.1',
-    backendLabel: '原生 Windows CUDA12（WSL GPU 直通）',
+    id: STOCKFISH_CONFIG.id,
+    engineLabel: STOCKFISH_CONFIG.label,
+    backendLabel: `原生 CPU（${process.platform === 'win32' ? 'Windows' : process.platform === 'linux' ? 'Linux/WSL' : process.platform} x86-64）`,
     config: {
-      backend: 'cuda-auto',
-      network: network.id,
-      size: network.size,
-      networkLabel: network.label,
-      networkFile: network.absolutePath,
-      minVramMiB: network.minVramMiB,
-      threads,
-      minibatchSize: 'auto',
-      smartPruningFactor: 0,
-      moveTimeMs: MOVE_TIME_MS,
-      hardStopMs: HARD_STOP_MS,
-      maxMoveMs: MAX_MOVE_MS,
+      threads: STOCKFISH_CONFIG.threads,
+      hashMiB: STOCKFISH_CONFIG.hashMiB,
+      skillLevel: STOCKFISH_CONFIG.skillLevel,
+      uciLimitStrength: STOCKFISH_CONFIG.uciLimitStrength,
+      multiPv: STOCKFISH_CONFIG.multiPv,
+      moveTimeMs: STOCKFISH_CONFIG.moveTimeMs,
     },
   };
 }
 
-function buildLc0Engine(plan, onSearchEvent) {
+function buildStockfishEngine(plan, onSearchEvent) {
   const { config } = plan;
   return new UciEngine({
-    id: 'lc0',
-    command: LC0_BINARY,
-    args: [`--weights=${windowsPathForLc0(config.networkFile)}`],
-    cwd: path.dirname(LC0_BINARY),
+    id: 'stockfish',
+    command: STOCKFISH_BINARY,
+    args: [],
+    cwd: path.dirname(STOCKFISH_BINARY),
     initOptions: [
-      'setoption name Ponder value false',
+      `setoption name UCI_LimitStrength value ${config.uciLimitStrength}`,
+      `setoption name Skill Level value ${config.skillLevel}`,
       'setoption name MultiPV value 1',
-      `setoption name Backend value ${config.backend}`,
+      'setoption name Ponder value false',
       `setoption name Threads value ${config.threads}`,
-      `setoption name SmartPruningFactor value ${config.smartPruningFactor}`,
-      'setoption name MinibatchSize value 0',
+      `setoption name Hash value ${config.hashMiB}`,
     ],
-    readyTimeoutMs: 180_000,
+    readyTimeoutMs: 60_000,
     hardStopMs: HARD_STOP_MS,
     stopKillMs: STOP_KILL_MS,
-    onLine: process.env.LV999_DEBUG === '1' ? (line) => process.stderr.write(`[lc0] ${line}\n`) : undefined,
+    onLine: process.env.LV999_DEBUG === '1' ? (line) => process.stderr.write(`[stockfish] ${line}\n`) : undefined,
     onSearchEvent,
   });
 }
@@ -214,15 +194,16 @@ function errorMessage(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** `options.detectGpu` is an optional test seam; production always probes nvidia-smi. */
+/** `options.detectHardware` is an optional test seam; production reads real machine resources. */
 export async function createEngineRuntime(options = {}) {
-  const gpu = (options.detectGpu ?? detectGpu)();
+  const hardware = detectHardware(options.detectHardware);
   const notes = [];
   let unavailableNotice = 'Lv999 原生引擎当前不可用，请改用 Lv1–Lv8。';
   let engine = null;
   let selected = null;
   let plan = null;
   const runId = `${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`;
+  const config = STOCKFISH_CONFIG;
   const monitor = {
     seq: 0,
     count: 0,
@@ -276,7 +257,8 @@ export async function createEngineRuntime(options = {}) {
       at: event.finishedAt || new Date().toISOString(),
       runId,
       engine: selected ?? event.engine ?? null,
-      network: plan?.config?.network ?? null,
+      threads: config.threads,
+      hashMiB: config.hashMiB,
       outcome,
       elapsedMs,
       budgetMs: MOVE_TIME_MS,
@@ -303,7 +285,7 @@ export async function createEngineRuntime(options = {}) {
       ? `${overBudget ? '超预算' : '正常'}${watchdogTriggered ? '·看门狗已触发' : ''}`
       : outcome === 'cancelled' ? '已取消' : '失败';
     console.log(
-      `[lv999][timing] #${sample.seq} ${outcome} ${flag} move=${sample.move ?? '-'} elapsed=${elapsedMs}ms budget=${MOVE_TIME_MS}ms depth=${sample.depth ?? '-'} nodes=${sample.nodes ?? '-'} network=${sample.network ?? '-'}`,
+      `[lv999][timing] #${sample.seq} ${outcome} ${flag} engine=${sample.engine ?? '-'} move=${sample.move ?? '-'} elapsed=${elapsedMs}ms budget=${MOVE_TIME_MS}ms depth=${sample.depth ?? '-'} nodes=${sample.nodes ?? '-'} threads=${sample.threads} hash=${sample.hashMiB}MiB`,
     );
   }
 
@@ -321,68 +303,65 @@ export async function createEngineRuntime(options = {}) {
     };
   }
 
-  // Lv999 is BT4-only. No other engine or network is loaded on failure.
-  if (!gpu.qualified) {
-    notes.push('当前设备没有达到 Lv999 显存门槛的 NVIDIA CUDA 显卡。');
-    unavailableNotice = '当前设备不足以支持 Lv999 展开';
-  } else if (!existsSync(LC0_BINARY)) {
-    notes.push('缺少 Lv999 所需的 Lc0 CUDA 运行时。');
+  if (!hardware.qualified) {
+    unavailableNotice = '当前设备未达到 Lv999 的 CPU 或内存要求，请改用 Lv1–Lv8。';
+    notes.push('硬件未达到原生完整版 Stockfish 19 的 20 线程与内存门槛，未启动引擎。');
+  } else if (!existsSync(STOCKFISH_BINARY)) {
+    notes.push(`缺少 Lv999 所需的原生 Stockfish 19 引擎文件：${path.relative(ROOT, STOCKFISH_BINARY)}。`);
   } else {
-    const lc0Plan = planLc0(gpu);
-    if (!lc0Plan) {
-      notes.push('缺少 Lv999 所需的 BT4 权重文件。');
-    } else {
-      const candidate = buildLc0Engine(lc0Plan, onSearchEvent);
-      try {
-        await candidate.start();
-        // Lc0 reports readyok before lazily initialising CUDA weights/kernels.
-        // Warm it up here so the first user-visible move gets the full budget.
-        await candidate.search(Lc0_START_FEN, {
-          jobId: 'warmup',
-          movetimeMs: LC0_WARMUP_MS,
-          hardStopMs: LC0_WARMUP_HARD_STOP_MS,
-        });
-        engine = candidate;
-        selected = 'lc0';
-        plan = lc0Plan;
-      } catch (error) {
-        notes.push(`BT4 未能启动或预热（${errorMessage(error)}），Lv999 保持不可用。`);
-        await candidate.shutdown();
+    const stockfishPlan = planStockfish();
+    const candidate = buildStockfishEngine(stockfishPlan, onSearchEvent);
+    try {
+      await candidate.start();
+      if (!/Stockfish/i.test(candidate.detectedName) || !/\b19\b/.test(candidate.detectedName)) {
+        throw new Error(`此文件不是 Stockfish 19 完整版（报告为 ${candidate.detectedName || '未知引擎'}）。`);
       }
+      await candidate.search(START_FEN, {
+        jobId: 'warmup',
+        movetimeMs: STOCKFISH_WARMUP_MS,
+        hardStopMs: STOCKFISH_WARMUP_HARD_STOP_MS,
+        multiPv: 1,
+      });
+      engine = candidate;
+      selected = stockfishPlan.id;
+      plan = stockfishPlan;
+    } catch (error) {
+      notes.push(`原生 Stockfish 19 未能启动或预热（${errorMessage(error)}），Lv999 保持不可用。`);
+      await candidate.shutdown();
     }
   }
 
-  const decision = selected === 'lc0'
-    ? 'Lv999 仅使用 BT4。'
-    : gpu.qualified
-      ? 'Lv999 当前不可用，未改用其他引擎或网络。'
-      : '当前设备不足以支持 Lv999，未改用其他引擎或网络。';
-  const reason = [gpu.reason, decision, ...notes].filter(Boolean).join(' ');
+  const decision = selected === 'stockfish'
+    ? 'Lv999 使用原生完整版 Stockfish 19（20 线程、4096 MiB 哈希、Skill 20、每步目标 4.95 秒）。'
+    : hardware.qualified
+      ? '硬件达到 Lv999 要求，但原生引擎未就绪；未回退到其他引擎。'
+      : '当前设备未达到 Lv999 硬件要求，未启动引擎或回退到其他引擎。';
+  const reason = [hardware.reason, decision, ...notes].filter(Boolean).join(' ');
 
   let stopping = false;
 
   async function status() {
-    const nodeMemoryMiB = Math.round(process.memoryUsage().rss / 1024 / 1024);
+    const nodeMemoryMiB = Math.round(process.memoryUsage().rss / MIB);
+    const ready = Boolean(engine?.ready) && !stopping;
     return {
       level: 999,
-      ready: Boolean(engine?.ready) && !stopping,
-      available: Boolean(engine?.ready) && !stopping,
+      ready,
+      available: ready,
       engine: selected,
-      engineLabel: plan?.engineLabel ?? '不可用',
+      engineLabel: plan?.engineLabel ?? STOCKFISH_CONFIG.label,
       backendLabel: plan?.backendLabel ?? '',
       selectedBy: 'auto',
       reason,
       notice:
-        Boolean(engine?.ready) && !stopping
+        ready
           ? null
           : stopping
             ? 'Lv999 服务正在停止。'
             : unavailableNotice,
-      gpu,
-      gpuPolicy: GPU_QUALIFICATION,
+      hardware,
+      requirements: HARDWARE_REQUIREMENT,
       timing: {
         targetMoveMs: MOVE_TIME_MS,
-        averageTargetMs: 8_000,
         hardStopMs: HARD_STOP_MS,
         killAfterMs: HARD_STOP_MS + STOP_KILL_MS,
         maxMoveMs: MAX_MOVE_MS,
@@ -391,14 +370,37 @@ export async function createEngineRuntime(options = {}) {
         stats: timingStats(),
         recent: monitor.recent.slice(-20),
       },
-      lc0: setLc0Status(gpu, selected === 'lc0' ? plan : null),
+      stockfish:
+        selected === 'stockfish' && plan
+          ? {
+              available: true,
+              selected: true,
+              binaryFile: path.basename(STOCKFISH_BINARY),
+              ...plan.config,
+            }
+          : {
+              available: false,
+              selected: false,
+              binaryFile: path.basename(STOCKFISH_BINARY),
+              binaryPresent: existsSync(STOCKFISH_BINARY),
+              threads: STOCKFISH_CONFIG.threads,
+              hashMiB: STOCKFISH_CONFIG.hashMiB,
+              skillLevel: STOCKFISH_CONFIG.skillLevel,
+              uciLimitStrength: STOCKFISH_CONFIG.uciLimitStrength,
+              moveTimeMs: STOCKFISH_CONFIG.moveTimeMs,
+              reason: notes.at(-1),
+            },
       diagnostics: {
         nodeMemoryMiB,
         detectedEngineName: engine?.detectedName || undefined,
         error: engine ? undefined : notes.at(-1),
         source: '自动检测',
       },
-      summary: buildSummary(selected, plan, gpu),
+      summary: ready && plan
+        ? `Lv999：${plan.engineLabel} · ${plan.config.threads} 线程 · ${plan.config.hashMiB} MiB 哈希 · 每步 ${(MOVE_TIME_MS / 1000).toFixed(2)} 秒`
+        : hardware.qualified
+          ? 'Lv999：原生完整版 Stockfish 19 当前不可用'
+          : 'Lv999：当前设备未达到 CPU 或内存要求',
     };
   }
 
@@ -408,7 +410,8 @@ export async function createEngineRuntime(options = {}) {
     at: new Date().toISOString(),
     engine: selected,
     engineLabel: plan?.engineLabel ?? null,
-    network: plan?.config?.network ?? null,
+    threads: config.threads,
+    hashMiB: config.hashMiB,
     summary: await status().then((snapshot) => snapshot.summary),
   });
 
@@ -421,12 +424,18 @@ export async function createEngineRuntime(options = {}) {
     },
     status,
     async findBestMove(fen, jobId, options = {}) {
-      if (stopping || !engine) throw new EngineUnavailableError('Lv999 当前不可用：仅支持满足显存要求的 NVIDIA CUDA 显卡与 BT4。');
+      if (stopping || !engine) {
+        throw new EngineUnavailableError(
+          'Lv999 当前不可用：需要原生完整版 Stockfish 19、至少 20 个可用逻辑处理器、16 GiB 总内存及启动时至少 6 GiB 可用内存。',
+        );
+      }
       return engine.search(fen, {
         jobId,
         movetimeMs: MOVE_TIME_MS,
         hardStopMs: HARD_STOP_MS,
-        multiPv: options.multiPv ?? 1,
+        // Lv999 is fixed at full-strength single-PV search; never let a client
+        // turn the page's multi-candidate fog helper into MultiPV 8 here.
+        multiPv: STOCKFISH_CONFIG.multiPv,
       });
     },
     cancel(jobId) {
@@ -437,32 +446,6 @@ export async function createEngineRuntime(options = {}) {
       await engine?.shutdown();
     },
   };
-}
-
-function setLc0Status(gpu, activePlan) {
-  const plan = activePlan ?? planLc0(gpu);
-  const available = Boolean(plan) && existsSync(LC0_BINARY);
-  if (plan) {
-    const { absolutePath: _omit, ...publicNetwork } = plan.config;
-    return {
-      available,
-      selected: Boolean(activePlan),
-      ...publicNetwork,
-      networkFile: path.basename(plan.config.networkFile),
-    };
-  }
-  return {
-    available,
-    selected: false,
-    reason: '未检测到显存不低于 3 GiB 的 NVIDIA CUDA GPU，或缺少 BT4 权重。',
-  };
-}
-
-function buildSummary(engineId, plan, gpu) {
-  if (engineId === 'lc0' && plan) {
-    return `Lv999：Lc0 GPU · ${plan.config.size} ${plan.config.network} 网络 · ${plan.config.threads} 线程 · 每步上限 ${(MOVE_TIME_MS / 1000).toFixed(1)} 秒`;
-  }
-  return gpu.qualified ? 'Lv999：BT4 当前不可用' : 'Lv999：当前设备不足以支持';
 }
 
 export { EngineCancelledError };

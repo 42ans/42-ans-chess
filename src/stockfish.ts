@@ -10,8 +10,8 @@
  * depth limits unchanged.
  *
  * Levels 1–8 are deliberately lightweight and stay in this in-page WASM worker.
- * The local maximum tier, Lv999, is handled by the native backend instead
- * (Stockfish 19 native or Lc0 on a qualifying GPU); it is not sent here.
+ * The local maximum tier, Lv999, is the native full Stockfish 19 process on
+ * the player's CPU managed by the local backend; it is not sent here.
  */
 import { CandidateCollector, type EngineCandidate } from './ai-move';
 
@@ -43,7 +43,7 @@ function level(requestedSkill: number, depth: number, moveTimeMs: number): AiLev
   };
 }
 
-/** The browser worker only serves Levels 1–8; Lv999 lives in the native backend. */
+/** The browser worker only serves Levels 1–8; Lv999 is native full Stockfish. */
 export const AI_LEVELS: Readonly<Record<BrowserAiLevel, AiLevelSpec>> = {
   1: level(-9, 5, 50),
   2: level(-5, 5, 100),

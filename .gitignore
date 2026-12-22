@@ -4,9 +4,8 @@ dist/
 coverage/
 *.tsbuildinfo
 
-# Optional local engine runtime and weights (download separately; never commit)
+# Optional local native engine binaries (download separately; never commit)
 vendor/
-*.pb.gz
 
 # Runtime diagnostics, which may contain played positions and timing details
 *.log

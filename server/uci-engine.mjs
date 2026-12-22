@@ -4,7 +4,8 @@
  * One engine process handles one search at a time. Cancelled and timed-out
  * searches still wait for their final `bestmove` (or a forced process restart)
  * before the next queued position starts, so a late reply can never win a
- * later turn. Levels 1–8 remain browser-only in src/stockfish.ts.
+ * later turn. For Lv999 this owns the native full Stockfish 19 process;
+ * levels 1–8 remain browser-only in src/stockfish.ts.
  */
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -128,8 +129,8 @@ export class UciEngine {
     this.stderrTail = [];
     this.handshakeTimeoutMs = config.handshakeTimeoutMs ?? 30_000;
     this.readyTimeoutMs = config.readyTimeoutMs ?? 180_000;
-    this.hardStopMs = config.hardStopMs ?? 9_600;
-    this.stopKillMs = config.stopKillMs ?? 250;
+    this.hardStopMs = config.hardStopMs ?? 5_500;
+    this.stopKillMs = config.stopKillMs ?? 500;
     this.detectedName = '';
     this.detectedAuthor = '';
     this.lastError = '';
@@ -211,7 +212,7 @@ export class UciEngine {
       const job = {
         id: options.jobId ?? randomUUID(),
         fen,
-        movetimeMs: Math.max(1, Math.round(options.movetimeMs ?? 8_200)),
+        movetimeMs: Math.max(1, Math.round(options.movetimeMs ?? 4_950)),
         hardStopMs: options.hardStopMs ?? this.hardStopMs,
         multiPv: Math.max(1, Math.min(8, requestedMultiPv)),
         collector: new CandidateCollector(Math.max(1, Math.min(8, requestedMultiPv))),

@@ -19,15 +19,13 @@ Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源
 
 开发与构建工具不属于运行时产物：Vite 8.4.4（MIT）、TypeScript 7.1.2（Apache-2.0）。npm 的完整依赖锁定见 `package-lock.json`。
 
-## 2. 可选的原生 Lc0 后端
+## 2. 可选的原生 Stockfish 19 后端（Lv999）
 
-本仓库**不包含** Lc0 可执行文件、NVIDIA CUDA 动态库或神经网络权重。`server/engine-runtime.mjs`、`server/uci-engine.mjs` 与 `server/index.mjs` 提供可选的本地 Lv999 控制层；使用者可以按 `vendor/` 约定自行放入从上游取得的文件。该目录和 `*.pb.gz` 已被 `.gitignore` 排除。
+本仓库**不包含**原生 Stockfish 可执行文件。`server/engine-runtime.mjs`、`server/uci-engine.mjs` 与 `server/index.mjs` 提供本地 Lv999 控制层；使用者可按 `vendor/stockfish/` 约定自行放入从上游取得的完整 Stockfish 19 universal 构建，或通过 `LV999_STOCKFISH_PATH` 指向本机安装位置。`vendor/` 已被 `.gitignore` 排除。
 
-- **Lc0 v0.32.1**：上游代码与同一官方 Windows CUDA12 发行包按 **GPL-3.0-or-later** 提供，并带有 GPLv3 第 7 节的 NVIDIA CUDA 链接附加许可。见 [Lc0 v0.32.1](https://github.com/LeelaChessZero/lc0/blob/v0.32.1/README.md#license) 和 [发行页](https://github.com/LeelaChessZero/lc0/releases/tag/v0.32.1)。若自行再分发该包，应随附其 `COPYING` 与对应源码。
-- **NVIDIA CUDA/cuBLAS 动态库**：属于 NVIDIA 的运行库，仍按 Lc0 发行包内 `CUDA.txt` 和 `README.txt` 的条款处理；只能按上游要求随整包一起再分发，不得单独拆出，也不能被重新标为 AGPL。
-- **BT4-it332 权重**：名称与配置见 `server/engine-runtime.mjs`，上游索引见 [Best Networks](https://lczero.org/play/networks/bestnets/)。Lc0 引擎的 GPL 并不自动证明单独发布的权重文件采用同一许可；在把任何权重纳入发行包前，应取得并保存权利人明确的授权证据。本仓库没有分发该权重。
-
-缺少这些可选文件或没有合格的 NVIDIA CUDA 设备时，Lv999 保持不可用，页面不会回退到其他引擎；Lv1–Lv8 的浏览器引擎不受影响。
+- **Stockfish 19 原生完整版**：官方 [Stockfish 19 发行页](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19) 提供的原生完整 NNUE 构建，许可为 **GPL-3.0**（GPLv3）。它与浏览器 Lv1–Lv8 使用的 Lite WASM 是不同产物；本项目的运行时将其作为独立进程调用，没有修改引擎代码，也没有把其许可改为 AGPL。
+- 若再分发该原生二进制，应同时提供对应源码、构建说明、`Copying.txt` 与 GPLv3 许可文本；本仓库随附的 `licenses/Stockfish-GPL-3.0.txt` 可用于该许可文本。官方发行包内也可能带有上游归属与构建资料，请一并保留。
+- 本项目不随仓库或静态网站分发原生引擎文件，因此线上静态演示的 Lv999 显示“未部署原生引擎”。玩家本机运行的完整配置与 CPU/内存门槛见 `README.md`；不满足条件或缺少二进制时 Lv999 保持不可用，Lv1–Lv8 的浏览器引擎不受影响。
 
 ## 3. lila 美术、字体与样式参考
 
@@ -58,7 +56,7 @@ Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源
 | --- | --- |
 | `LICENSE` | 本项目自写或修改部分的 AGPL-3.0-or-later；GNU AGPLv3 全文 |
 | `licenses/Chessground-GPL-3.0-or-later.txt` | Chessground 的 GPL-3.0-or-later 许可原文（亦覆盖其终局徽标） |
-| `licenses/Stockfish-GPL-3.0.txt` | Stockfish 19 Lite JS/WASM 的 GPLv3 全文 |
+| `licenses/Stockfish-GPL-3.0.txt` | Stockfish 19 Lite JS/WASM 及可选原生 Stockfish 19 后端的 GPLv3 全文 |
 | `licenses/chess.js-BSD-2-Clause.txt` | chess.js 的 BSD 2-Clause 版权与免责声明 |
 | `licenses/Lila-AGPL-3.0.txt`、`licenses/LILA-COPYING.md` | lila 的 AGPL-3.0 全文、逐项例外与美术/字体归属 |
 | `licenses/GPL-2.0.txt` | Cburnett 棋子 GPLv2+ 的 GPLv2 全文 |
@@ -69,6 +67,6 @@ Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源
 1. **本仓库的自写代码以 AGPL-3.0-or-later 发布。** 修改后通过网站或其他计算机网络向用户提供交互时，应依 AGPLv3 第 13 节向这些用户提供对应源码（Corresponding Source），包括所部署版本的修改和生成、安装所需内容，并保留 `LICENSE`、本清单和上游归属。仅仅公开原始仓库而隐藏实际部署的修改版，不足以履行该义务。
 2. **AGPL 不改变第三方的许可。** Chessground 继续按 GPL-3.0-or-later，Stockfish Lite 继续按 GPLv3，chess.js 继续按 BSD-2-Clause，棋子、字体和美术继续按各自许可。AGPLv3 与 GPLv3 可以按 AGPLv3 第 13 节组合；各组件仍应按自己的许可提供归属、许可文本及源码。
 3. **构建产物不是新的专有层。** `dist/` 中的前端 bundle 含 GPL/AGPL 覆盖的 Chessground、lila 样式参考及原创模块；再分发构建产物或通过网络提供服务时应一并遵守这些义务。`dist/` 本身被忽略，由源码重新生成。
-4. **Lv999 需要单独核验后再分发。** 本仓库只提供控制代码，没有 Lc0、NVIDIA 动态库或 BT4 权重。若在服务部署中附带它们，需同时处理 Lc0 的 GPLv3 源码提供、NVIDIA 运行库的整包再分发条款与权重的独立授权。
+4. **Lv999 原生二进制需按 GPLv3 分发。** 本仓库只提供控制代码，没有原生 Stockfish 可执行文件。若在玩家本地安装包、企业镜像或其他分发物中附带官方 Stockfish 19 二进制，应同时履行 GPLv3 的源码与许可提供义务，并保留上游归属；本项目的自写控制代码仍按 AGPL-3.0-or-later 提供。
 
 上述内容为工程清点，不替代法律意见；正式对外发行前应由项目负责人或专业律师确认具体版本的合规材料。
