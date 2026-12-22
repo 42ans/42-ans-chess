@@ -7,10 +7,12 @@
  * visibility changes can independently hide one piece and reveal another,
  * making the inference draw an impossible slide between unrelated squares.
  *
- * Therefore updates are animated only when both the previously displayed board
- * and the next displayed board are fully visible. Fogged snapshots, transitions
- * into or out of fog, and reveals snap. Human drag/drop feedback is separate
- * from this snapshot diff and remains available.
+ * Real moves must still animate. Human moves already have Chessground's own
+ * optimistic animation in flight when fog is reconciled. For an AI move that
+ * the viewer actually observed, we start the animation explicitly with
+ * `ground.move` from the previously visible position, then reconcile fog from
+ * a snapshot without letting the diff engine invent extra moves. Hidden AI
+ * moves, visibility-only changes and reveals snap.
  */
 
 /** Whether the displayed position is a fog-limited observation on this frame. */
@@ -28,4 +30,17 @@ export function shouldSnapGround(
   nextFogged: boolean,
 ): boolean {
   return immediate || previousFogged || nextFogged;
+}
+
+/**
+ * Start an explicit AI move animation only when it is both enabled and was
+ * genuinely visible to the viewer. Human moves are already animated by
+ * Chessground's drag/select handling and must not be started twice.
+ */
+export function shouldAnimateObservedAiMove(
+  motionEnabled: boolean,
+  moverIsAi: boolean,
+  observedByViewer: boolean,
+): boolean {
+  return motionEnabled && moverIsAi && observedByViewer;
 }

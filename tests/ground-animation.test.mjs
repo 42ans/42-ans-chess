@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   groundDisplaysFog,
+  shouldAnimateObservedAiMove,
   shouldSnapGround,
 } from '../src/ground-animation.ts';
 
@@ -34,6 +35,13 @@ check('leaving fog for another perspective or the final reveal snaps', () => {
 check('explicit immediate updates always snap, even with animation enabled', () => {
   assert.equal(shouldSnapGround(true, false, false), true);
   assert.equal(shouldSnapGround(true, true, false), true);
+});
+
+check('observed AI moves animate unless motion is reduced or the mover is human', () => {
+  assert.equal(shouldAnimateObservedAiMove(true, true, true), true);
+  assert.equal(shouldAnimateObservedAiMove(false, true, true), false);
+  assert.equal(shouldAnimateObservedAiMove(true, false, true), false);
+  assert.equal(shouldAnimateObservedAiMove(true, true, false), false);
 });
 
 console.log(`\n${checks} ground-animation checks passed`);

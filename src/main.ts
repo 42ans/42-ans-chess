@@ -30,7 +30,11 @@ import {
 import { aggregateWorldRankings } from './ai-ensemble';
 import { deviceAlignedBoardWidth, squareAtClientPoint } from './board-geometry';
 import { FogSurface, type BoardOrientation } from './fog-surface';
-import { groundDisplaysFog, shouldSnapGround } from './ground-animation';
+import {
+  groundDisplaysFog,
+  shouldAnimateObservedAiMove,
+  shouldSnapGround,
+} from './ground-animation';
 import { LV999_BACKEND_UNAVAILABLE_MESSAGE, lv999NoticeFor } from './lv999-notice';
 import { NativeChessEngine } from './native-engine';
 import { boardOrientation as orientationForSetup, viewingSide as viewForSetup } from './perspective';
@@ -562,15 +566,17 @@ boardEl.addEventListener('pointercancel', clearPointerHover);
 window.addEventListener('blur', clearPointerHover);
 window.addEventListener('scroll', clearPointerHover, { capture: true, passive: true });
 
-function syncGround(immediate = false): void {
+function syncGround(immediate = false, observedAiMove?: { from: Key; to: Key }): void {
   const view = viewingSide();
   const revealed = activeSetup !== null && isOver();
   const nextFogged = groundDisplaysFog(sideUsesFog(view), revealed);
   const snap = shouldSnapGround(immediate, groundShowsFog, nextFogged);
   // Finish any in-flight drag/animation state before replacing the visible
   // position; otherwise an optimistic origin can linger after a fogged reply.
-  // Under fog, Chessground must not infer slides from visibility changes:
-  // hiding one pawn and revealing another is not a pawn moving between them.
+  // A visible AI move gets its real slide first. The snapshot below then
+  // reconciles fog without creating extra diff animations: hiding one pawn
+  // and revealing another is not a pawn moving between them.
+  if (snap && observedAiMove) ground.move(observedAiMove.from, observedAiMove.to);
   ground.cancelMove();
   ground.set(boardConfig(snap));
   groundShowsFog = nextFogged;
@@ -729,7 +735,12 @@ function afterMoveCommitted(move: Move, resolved: ResolvedFogMove): void {
   if (!isOver()) beginFogTurn(fog, chess.turn() as Side, chess);
   fogHistory.push(cloneFogState(fog));
 
-  syncGround();
+  const view = viewingSide();
+  const moverIsAi = activeSetup?.[mover].kind === 'ai';
+  const observedAiMove = shouldAnimateObservedAiMove(motionEnabled, moverIsAi, observedBy[view])
+    ? { from: move.from as Key, to: move.to as Key }
+    : undefined;
+  syncGround(false, observedAiMove);
   renderAll();
   const summary = describeMove(move);
   if (!maybeStartAiTurn(summary)) announce(summary);
