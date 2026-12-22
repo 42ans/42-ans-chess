@@ -192,7 +192,7 @@ function cgColor(side: Side): 'white' | 'black' {
 }
 
 function pieceUrl(file: string): string {
-  return `/assets/pieces/cburnett/${file}.svg`;
+  return `${import.meta.env.BASE_URL}assets/pieces/cburnett/${file}.svg`;
 }
 
 function actorName(player: PlayerSetup): string {

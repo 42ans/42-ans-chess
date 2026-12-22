@@ -40,6 +40,14 @@ npm run preview
 
 `npm run preview` 使用 `server/index.mjs` 同时托管 `dist/` 和 `/api/engine/*`，默认监听 `HOST=0.0.0.0`、`PORT=4173`。生产环境可设置 `HOST`、`PORT` 和 `LV999_TIMING_LOG`，不要把真实环境变量或密钥写入仓库。前端开发代理指向 `127.0.0.1:4174`，与 `dev:api` 对应。
 
+需要把纯静态前端部署到子路径时，用 Vite 的 `--base` 生成匹配的资源 URL，例如：
+
+```sh
+npx vite build --base=/demo/chess/
+```
+
+Worker、棋盘贴图和动态棋子图标都从 Vite 的 `BASE_URL` 派生，因此会跟随该子路径；浏览器 AI 与页面布局不依赖 Node 后端。仅静态托管时没有 `/api/engine/*`，Lv999 会自动显示不可用，不影响 Lv1–Lv8 与真人模式。
+
 ## 可选的 Lv999 后端
 
 仓库只包含控制代码，不包含原生 Lc0 二进制、NVIDIA 动态库或权重。要启用 Lv999，请自行从 [Lc0 上游](https://github.com/LeelaChessZero/lc0/releases/tag/v0.32.1) 取得 Windows CUDA12 发行包，并准备所配置的 BT4-it332 权重，按以下布局放入本地（这些路径已被 Git 忽略）：

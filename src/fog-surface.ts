@@ -32,7 +32,7 @@ const DIM_VEIL_OPACITY = 0.64;
 const DARK_TILE = '#000000';
 const FALLBACK_LIGHT = '#f0d9b5';
 const FALLBACK_DARK = '#b58863';
-const BOARD_ART_URL = '/assets/boards/brown.png';
+const BOARD_ART_URL = `${import.meta.env.BASE_URL}assets/boards/brown.png`;
 
 function clamp01(value: number): number {
   return value < 0 ? 0 : value > 1 ? 1 : value;

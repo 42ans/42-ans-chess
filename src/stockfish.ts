@@ -59,7 +59,7 @@ export function isAiLevel(value: number): value is AiLevel {
   return Number.isInteger(value) && (value === 999 || (value >= 1 && value <= 8));
 }
 
-const ENGINE_SCRIPT_URL = '/engine/stockfish-19-lite-single.js';
+const ENGINE_SCRIPT_URL = `${import.meta.env.BASE_URL}engine/stockfish-19-lite-single.js`;
 const READY_TIMEOUT_MS = 20_000;
 const STOP_GRACE_MS = 5_000;
 const STOP_HARD_TIMEOUT_MS = 2_000;
