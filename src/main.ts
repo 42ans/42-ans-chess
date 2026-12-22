@@ -106,6 +106,7 @@ const undoBtn = getEl<HTMLButtonElement>('undo-btn');
 const resignBtn = getEl<HTMLButtonElement>('resign-btn');
 const resetBtn = getEl<HTMLButtonElement>('reset-btn');
 const copyBtn = getEl<HTMLButtonElement>('copy-btn');
+const aboutBtn = getEl<HTMLButtonElement>('about-btn');
 const setupDialog = getEl<HTMLDialogElement>('setup-dialog');
 const setupForm = getEl<HTMLFormElement>('setup-form');
 const setupCloseBtn = getEl<HTMLButtonElement>('setup-close');
@@ -132,6 +133,8 @@ const fogLockNotes = {
   b: getEl<HTMLParagraphElement>('black-fog-lock-note'),
 } as const;
 const setupStartBtn = getEl<HTMLButtonElement>('setup-start');
+const aboutDialog = getEl<HTMLDialogElement>('about-dialog');
+const aboutCloseBtn = getEl<HTMLButtonElement>('about-close');
 const promotionDialog = getEl<HTMLDialogElement>('promotion-dialog');
 const promotionDescEl = getEl<HTMLParagraphElement>('promotion-desc');
 const promotionOptionsEl = getEl<HTMLDivElement>('promotion-options');
@@ -156,6 +159,7 @@ let draftSetup: GameSetup = cloneSetup(DEFAULT_SETUP);
 let activeSetup: GameSetup | null = null;
 let dialogOpen = false;
 let setupReturnFocus: HTMLElement | null = null;
+let aboutReturnFocus: HTMLElement | null = null;
 let pendingPromotion: { from: Key; to: Key; side: Side } | null = null;
 let resignedBy: Side | null = null;
 let aiThinking = false;
@@ -1236,7 +1240,7 @@ function readDraftFromForm(): void {
 }
 
 function openSetup(): void {
-  if (pendingPromotion) return;
+  if (pendingPromotion || aboutDialog.open) return;
   const opener = document.activeElement;
   setupReturnFocus = opener instanceof HTMLElement && opener !== document.body ? opener : null;
   if (activeSetup) draftSetup = cloneSetup(activeSetup);
@@ -1271,6 +1275,34 @@ function closeSetup(): void {
     announce('对局尚未开始。选择“开始对局”可重新设置。');
     startBtn.focus({ preventScroll: true });
   }
+}
+
+function openAbout(): void {
+  if (aboutDialog.open || setupDialog.open || promotionDialog.open) return;
+  const opener = document.activeElement;
+  aboutReturnFocus = opener instanceof HTMLElement && opener !== document.body ? opener : aboutBtn;
+  dialogOpen = true;
+  cancelAiSearch();
+  syncGround(true);
+  renderAll();
+  aboutDialog.showModal();
+  aboutCloseBtn.focus({ preventScroll: true });
+}
+
+function closeAbout(): void {
+  if (!aboutDialog.open) return;
+  const returnTarget = aboutReturnFocus;
+  aboutDialog.close();
+  aboutReturnFocus = null;
+  dialogOpen = false;
+  syncGround(true);
+  renderAll();
+  if (activeSetup) {
+    const summary = '已关闭关于，返回当前对局。';
+    if (!maybeStartAiTurn(summary)) announce(summary);
+  }
+  const target = returnTarget?.isConnected && !returnTarget.hidden ? returnTarget : aboutBtn;
+  target.focus({ preventScroll: true });
 }
 
 function startNewGame(nextSetup: GameSetup): void {
@@ -1331,6 +1363,18 @@ setupDialog.addEventListener('cancel', (event) => {
 
 setupDialog.addEventListener('click', (event) => {
   if (event.target === setupDialog) closeSetup();
+});
+
+aboutBtn.addEventListener('click', openAbout);
+aboutCloseBtn.addEventListener('click', closeAbout);
+
+aboutDialog.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  closeAbout();
+});
+
+aboutDialog.addEventListener('click', (event) => {
+  if (event.target === aboutDialog) closeAbout();
 });
 
 newGameBtn.addEventListener('click', openSetup);

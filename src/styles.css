@@ -231,6 +231,13 @@ h3 {
   letter-spacing: 0.02em;
 }
 
+.header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
 .btn-header {
   min-height: 36px;
   height: 36px;
@@ -619,7 +626,8 @@ h3 {
 /* ───────────────────────── Dialogs (shared) ───────────────────────── */
 
 .setup-dialog,
-.promotion-dialog {
+.promotion-dialog,
+.about-dialog {
   position: fixed;
   inset: 0;
   margin: auto;
@@ -633,13 +641,15 @@ h3 {
 }
 
 .setup-dialog::backdrop,
-.promotion-dialog::backdrop {
+.promotion-dialog::backdrop,
+.about-dialog::backdrop {
   background: rgb(255 255 255 / 0.58);
   animation: backdrop-in 125ms ease-out;
 }
 
 .setup-dialog[open],
-.promotion-dialog[open] {
+.promotion-dialog[open],
+.about-dialog[open] {
   animation: dialog-in 150ms ease-out;
 }
 
@@ -733,6 +743,65 @@ h3 {
   font-weight: 300;
   line-height: 1.35;
   letter-spacing: 0.04em;
+}
+
+/* ───────────────────────── 关于 dialog ───────────────────────── */
+
+.about-dialog {
+  width: min(430px, calc(100vw - 24px));
+  max-width: none;
+}
+
+.about-shell {
+  position: relative;
+}
+
+.about-body {
+  padding: 20px 26px 25px;
+}
+
+.about-facts {
+  display: grid;
+  gap: 13px;
+  margin: 0;
+}
+
+.about-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 2px;
+  align-items: baseline;
+  color: var(--c-font-strong);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.about-row dt {
+  color: var(--c-font-dim);
+}
+
+.about-row dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.about-row a {
+  border-radius: 2px;
+  color: #1766aa;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.about-row a:hover {
+  color: #104c80;
+  text-decoration-thickness: 2px;
+}
+
+.about-row a:focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 3px;
 }
 
 .setup-form {
@@ -1366,6 +1435,7 @@ h3 {
 
   .site-header-inner {
     padding: 0 14px;
+    gap: 10px;
   }
 
   .brand {
@@ -1381,10 +1451,14 @@ h3 {
     padding-left: 10px;
   }
 
+  .header-actions {
+    gap: 6px;
+  }
+
   .btn-header {
     height: 36px;
     min-height: 36px;
-    padding: 0 12px;
+    padding: 0 11px;
   }
 
   .workspace {
@@ -1520,6 +1594,14 @@ h3 {
 }
 
 @media (max-width: 350px) {
+  .brand-logo {
+    width: 124px;
+  }
+
+  .btn-header {
+    padding: 0 9px;
+  }
+
   .workspace {
     padding-left: 10px;
     padding-right: 10px;
