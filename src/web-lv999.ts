@@ -12,6 +12,8 @@ import { CandidateCollector, type EngineCandidate } from './ai-move';
 import {
   WEB_LV999_CONFIG,
   checkWebLv999Support,
+  parseWebLv999DownloadProgress,
+  type WebLv999DownloadProgress,
   type WebLv999Environment,
 } from './web-lv999-core';
 
@@ -21,9 +23,10 @@ export {
   WEB_LV999_LOAD_FAILED_MESSAGE,
   WEB_LV999_UNSUPPORTED_MESSAGE,
   checkWebLv999Support,
+  parseWebLv999DownloadProgress,
   webLv999FailureMessage,
 } from './web-lv999-core';
-export type { WebLv999Environment, WebLv999Support } from './web-lv999-core';
+export type { WebLv999DownloadProgress, WebLv999Environment, WebLv999Support } from './web-lv999-core';
 
 function browserEnvironment(): WebLv999Environment {
   const nav = navigator as Navigator & { deviceMemory?: number };
@@ -41,6 +44,11 @@ export interface WebLv999MoveResult {
   readonly move: string;
   readonly elapsedMs: number;
   readonly candidates: readonly EngineCandidate[];
+}
+
+export interface WebLv999EngineOptions {
+  /** Real byte progress emitted by the Stockfish.js loader while downloading WASM. */
+  readonly onDownloadProgress?: (progress: WebLv999DownloadProgress) => void;
 }
 
 interface SearchJob {
@@ -65,12 +73,15 @@ const STOP_HARD_TIMEOUT_MS = 3_000;
  */
 export class WebLv999Engine {
   private worker: Worker | null = null;
+  private progressPort: MessagePort | null = null;
   private ready = false;
   private initPromise: Promise<void> | null = null;
   private initResolve: (() => void) | null = null;
   private initReject: ((error: Error) => void) | null = null;
   private initTimer: number | undefined;
   private active: SearchJob | null = null;
+
+  constructor(private readonly options: WebLv999EngineOptions = {}) {}
 
   /** Download, start, configure, and preallocate the full engine once. */
   async prepare(): Promise<void> {
@@ -148,11 +159,34 @@ export class WebLv999Engine {
       this.worker = worker;
       let phase: 'uci' | 'options' | 'ready' = 'uci';
       let detectedName = '';
+      let progressRequested = false;
 
       worker.onmessage = (event: MessageEvent) => {
         if (this.worker !== worker) return;
         const data: unknown = event.data;
         const line = typeof data === 'string' ? data : String(data);
+        // Stockfish.js's worker advertises its dedicated progress channel after
+        // this handshake. Progress messages then arrive on the MessagePort,
+        // keeping them out of the UCI stdout message stream handled below.
+        if (line === 'info WillOutputEngineDownloadProgress') {
+          if (progressRequested) return;
+          progressRequested = true;
+          const channel = new MessageChannel();
+          this.progressPort = channel.port1;
+          channel.port1.onmessage = (progressEvent: MessageEvent) => {
+            if (this.progressPort !== channel.port1) return;
+            const progress = parseWebLv999DownloadProgress(progressEvent.data);
+            if (!progress) return;
+            this.options.onDownloadProgress?.(progress);
+            if (progress.percent >= 100) {
+              channel.port1.close();
+              if (this.progressPort === channel.port1) this.progressPort = null;
+            }
+          };
+          channel.port1.start();
+          worker.postMessage({ progressPort: channel.port2 }, [channel.port2]);
+          return;
+        }
         if (line.startsWith('id name ')) detectedName = line.slice('id name '.length).trim();
 
         if (phase === 'uci' && line === 'uciok') {
@@ -174,6 +208,7 @@ export class WebLv999Engine {
           phase = 'ready';
           window.clearTimeout(this.initTimer);
           this.initTimer = undefined;
+          this.closeProgressPort();
           this.ready = true;
           this.send('ucinewgame');
           const resolve = this.initResolve;
@@ -201,6 +236,9 @@ export class WebLv999Engine {
         }
       }, READY_TIMEOUT_MS);
 
+      // Ask the pinned loader to expose its real download progress, then start
+      // the normal UCI handshake without waiting for the optional channel.
+      worker.postMessage('setoption name CanOutputEngineDownloadProgress');
       this.send('uci');
     } catch (error) {
       this.fail(error instanceof Error ? error : new Error('Stockfish Web Worker failed to start.'));
@@ -211,6 +249,11 @@ export class WebLv999Engine {
 
   private send(command: string): void {
     this.worker?.postMessage(command);
+  }
+
+  private closeProgressPort(): void {
+    this.progressPort?.close();
+    this.progressPort = null;
   }
 
   private handleSearchLine(line: string): void {
@@ -241,6 +284,7 @@ export class WebLv999Engine {
   private fail(error: Error): void {
     const worker = this.worker;
     this.worker = null;
+    this.closeProgressPort();
     this.ready = false;
     this.initPromise = null;
     if (worker) {

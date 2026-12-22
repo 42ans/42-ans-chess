@@ -9,9 +9,10 @@ import {
   WEB_LV999_LOAD_FAILED_MESSAGE,
   WEB_LV999_UNSUPPORTED_MESSAGE,
   checkWebLv999Support,
+  parseWebLv999DownloadProgress,
   webLv999FailureMessage,
 } from '../src/web-lv999-core.ts';
-import { LV999_WEB_LOADING_MESSAGE } from '../src/lv999-notice.ts';
+import { lv999WebLoadingMessage } from '../src/lv999-notice.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let checks = 0;
@@ -80,15 +81,49 @@ check('browser hardware gates include the exact CPU and memory boundaries', () =
   }
 });
 
-check('loading and failure copy is persistent, specific, and does not blame hardware for network failures', () => {
-  assert.match(LV999_WEB_LOADING_MESSAGE, /Lv999 完整网页引擎/);
-  assert.match(LV999_WEB_LOADING_MESSAGE, /首次约 95 MB/);
-  assert.match(LV999_WEB_LOADING_MESSAGE, /就绪后即可开始对局/);
+check('loading copy carries the live percentage and failure copy does not blame hardware for network errors', () => {
+  assert.equal(lv999WebLoadingMessage(0), '加载中：Lv999 正在展开...0%');
+  assert.equal(lv999WebLoadingMessage(42.9), '加载中：Lv999 正在展开...42%');
+  assert.equal(lv999WebLoadingMessage(99), '加载中：Lv999 正在展开...99%');
+  assert.equal(lv999WebLoadingMessage(100), '加载中：Lv999 正在展开...100%');
+  assert.equal(lv999WebLoadingMessage(-8), '加载中：Lv999 正在展开...0%');
+  assert.equal(lv999WebLoadingMessage(180), '加载中：Lv999 正在展开...100%');
+  assert.equal(lv999WebLoadingMessage(Number.NaN), '加载中：Lv999 正在展开...0%');
   assert.equal(webLv999FailureMessage(new Error('Failed to fetch')), WEB_LV999_LOAD_FAILED_MESSAGE);
   assert.match(WEB_LV999_LOAD_FAILED_MESSAGE, /检查网络/);
   assert.doesNotMatch(WEB_LV999_LOAD_FAILED_MESSAGE, /CPU|内存不足/);
   const cpuMessage = checkWebLv999Support(environment({ logicalProcessors: 8 })).notice;
   assert.equal(webLv999FailureMessage(new Error(cpuMessage)), cpuMessage);
+});
+
+check('Stockfish.js download progress is parsed from real loaded bytes with safe bounds', () => {
+  assert.deepEqual(
+    parseWebLv999DownloadProgress({
+      loaded: 26_500_000,
+      total: 99_076_105,
+      percent: 26_500_000 / 99_076_105,
+      speedText: '1.0 MB/s',
+    }),
+    { loadedBytes: 26_500_000, totalBytes: 99_076_105, percent: 26 },
+  );
+  assert.deepEqual(
+    parseWebLv999DownloadProgress({ loaded: 99_076_105, total: 99_076_105, percent: 1 }),
+    { loadedBytes: 99_076_105, totalBytes: 99_076_105, percent: 100 },
+  );
+  assert.equal(parseWebLv999DownloadProgress({ loaded: 200, total: 100, percent: 2 })?.percent, 100);
+  assert.equal(parseWebLv999DownloadProgress({ loaded: 200, total: 100, percent: 2 })?.loadedBytes, 100);
+  for (const invalid of [
+    null,
+    'not progress',
+    [],
+    {},
+    { loaded: -1, total: 100, percent: 0.5 },
+    { loaded: 0, total: 0, percent: 0 },
+    { loaded: 1, total: 100, percent: Number.NaN },
+    { loaded: '1', total: 100, percent: 0.1 },
+  ]) {
+    assert.equal(parseWebLv999DownloadProgress(invalid), null);
+  }
 });
 
 const jsAsset = path.join(root, 'public', 'engine', 'stockfish-19.js');

@@ -37,11 +37,14 @@ import {
 } from './ground-animation';
 import {
   LV999_BACKEND_UNAVAILABLE_MESSAGE,
-  LV999_WEB_LOADING_MESSAGE,
+  lv999WebLoadingMessage,
   lv999NoticeFor,
 } from './lv999-notice';
 import { NativeChessEngine } from './native-engine';
-import { boardOrientation as orientationForSetup, viewingSide as viewForSetup } from './perspective';
+import {
+  HotSeatPerspectiveHandoff,
+  boardOrientation as orientationForSetup,
+} from './perspective';
 import { reconcileLv999Fog, toggleFogChoice } from './setup-fog';
 import { StockfishEngine, isAiLevel, type AiLevel, type StockfishMoveResult } from './stockfish';
 import { WEB_LV999_CONFIG, WebLv999Engine, webLv999FailureMessage } from './web-lv999';
@@ -163,7 +166,10 @@ const fogGridEl = getEl<HTMLDivElement>('fog-grid');
 const chess = new Chess();
 const engine = new StockfishEngine();
 const nativeEngine = new NativeChessEngine();
-const webLv999Engine = new WebLv999Engine();
+const webLv999Engine = new WebLv999Engine({
+  onDownloadProgress: (progress) => recordWebLv999Progress(progress.percent),
+});
+const hotSeatPerspective = new HotSeatPerspectiveHandoff();
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const fogSurface = new FogSurface(boardSurfaceEl, reducedMotionQuery.matches);
 
@@ -193,6 +199,7 @@ let lv999Notice = LV999_BACKEND_UNAVAILABLE_MESSAGE;
 let lv999WebFallback = false;
 let lv999WebState: 'idle' | 'loading' | 'ready' | 'unavailable' = 'idle';
 let lv999WebNotice: string | null = null;
+let lv999WebProgress = 0;
 let lv999StatusRequestId = 0;
 
 /* ───────────────────────── Small helpers ───────────────────────── */
@@ -351,7 +358,14 @@ function boardOrientation(): BoardOrientation {
 
 /** A sole human keeps their view; AI vs AI stays on White; hot-seat follows turn. */
 function viewingSide(): Side {
-  return viewForSetup(activeSetup, chess.turn() as Side);
+  return hotSeatPerspective.view(activeSetup, chess.turn() as Side);
+}
+
+/** The 800 ms hot-seat handoff has elapsed; reveal the next player's private view. */
+function settleHotSeatPerspective(): void {
+  if (!activeSetup || dialogOpen || isOver()) return;
+  syncGround(false);
+  renderAll();
 }
 
 /** Lv999 always receives the full position and therefore ignores war fog. */
@@ -399,7 +413,7 @@ function observedEnPassant(side: Side): boolean {
 }
 
 function canHumanInteract(): boolean {
-  if (!activeSetup || dialogOpen || pendingPromotion || isOver()) return false;
+  if (!activeSetup || dialogOpen || pendingPromotion || isOver() || hotSeatPerspective.switching) return false;
   return activeSetup[chess.turn() as Side].kind === 'human';
 }
 
@@ -745,8 +759,15 @@ function afterMoveCommitted(move: Move, resolved: ResolvedFogMove): void {
   if (!isOver()) beginFogTurn(fog, chess.turn() as Side, chess);
   fogHistory.push(cloneFogState(fog));
 
-  const view = viewingSide();
   const moverIsAi = activeSetup?.[mover].kind === 'ai';
+  if (!isOver() && !moverIsAi) {
+    // In human-vs-human play this holds the mover's view; other setups ignore it.
+    hotSeatPerspective.holdMover(activeSetup, mover, settleHotSeatPerspective);
+  } else {
+    hotSeatPerspective.cancel();
+  }
+
+  const view = viewingSide();
   const observedAiMove = shouldAnimateObservedAiMove(motionEnabled, moverIsAi, observedBy[view])
     ? { from: move.from as Key, to: move.to as Key }
     : undefined;
@@ -1122,7 +1143,7 @@ function undoToBeforeSubjectLastMove(): Move[] {
 
 function updateButtons(): void {
   const started = activeSetup !== null;
-  const busy = pendingPromotion !== null;
+  const busy = pendingPromotion !== null || hotSeatPerspective.switching;
   const hasHumanSide = activeSetup?.w.kind === 'human' || activeSetup?.b.kind === 'human';
 
   resetCopyFeedback();
@@ -1177,19 +1198,33 @@ function lv999DisplayNotice(): string | null {
   if (lv999WebFallback) {
     if (lv999WebState === 'ready') return null;
     if (lv999WebState === 'unavailable') return lv999WebNotice ?? LV999_BACKEND_UNAVAILABLE_MESSAGE;
-    return LV999_WEB_LOADING_MESSAGE;
+    return lv999WebLoadingMessage(lv999WebProgress);
   }
   return lv999Runtime === 'native' ? null : lv999Notice;
+}
+
+function recordWebLv999Progress(percent: number): void {
+  if (lv999WebState !== 'loading') return;
+  // The real byte percentage stops at 99 while WASM initialises and Hash is
+  // allocated. Only a ready engine reaches 100%, so the copy never claims
+  // completion while the start button is still disabled.
+  const next = Math.min(99, Math.max(0, Math.floor(percent)));
+  if (next === lv999WebProgress) return;
+  lv999WebProgress = next;
+  syncLv999Availability();
 }
 
 function prepareWebLv999(): void {
   if (lv999WebState === 'loading' || lv999WebState === 'ready') return;
   lv999WebState = 'loading';
   lv999WebNotice = null;
+  lv999WebProgress = 0;
   syncLv999Availability();
+  announce('Lv999 正在展开，请稍候。');
   void (async () => {
     try {
       await webLv999Engine.prepare();
+      lv999WebProgress = 100;
       lv999WebState = 'ready';
       // The exact native backend wins if it became ready while the browser
       // engine was still downloading/initialising.
@@ -1230,6 +1265,10 @@ function syncLv999Availability(): void {
     const maxChoice = picker.querySelector<HTMLElement>('.level-choice-max');
     const copy = notice.querySelector<HTMLElement>('.lv999-notice-copy');
     if (copy) copy.textContent = noticeText ?? '';
+    const loading = lv999WebFallback && noticeText !== null && (lv999WebState === 'loading' || lv999WebState === 'idle');
+    // A changing percentage must not interrupt screen readers on every tick.
+    // Loading is announced once through liveStatus; errors keep assertive alerts.
+    notice.setAttribute('aria-live', loading ? 'off' : 'assertive');
     maxChoice?.classList.toggle('is-unavailable', unavailable);
 
     const showNotice = unavailable && noticeText !== null && usesLv999(side);
@@ -1337,6 +1376,7 @@ function readDraftFromForm(): void {
 
 function openSetup(): void {
   if (pendingPromotion || aboutDialog.open) return;
+  hotSeatPerspective.cancel();
   const opener = document.activeElement;
   setupReturnFocus = opener instanceof HTMLElement && opener !== document.body ? opener : null;
   if (activeSetup) draftSetup = cloneSetup(activeSetup);
@@ -1375,6 +1415,7 @@ function closeSetup(): void {
 
 function openAbout(): void {
   if (aboutDialog.open || setupDialog.open || promotionDialog.open) return;
+  hotSeatPerspective.cancel();
   const opener = document.activeElement;
   aboutReturnFocus = opener instanceof HTMLElement && opener !== document.body ? opener : aboutBtn;
   dialogOpen = true;
@@ -1403,6 +1444,7 @@ function closeAbout(): void {
 
 function startNewGame(nextSetup: GameSetup): void {
   cancelAiSearch();
+  hotSeatPerspective.cancel();
   aiLastMove = null;
   pendingPromotion = null;
   if (promotionDialog.open) promotionDialog.close();
@@ -1490,8 +1532,9 @@ function chooseResigningSide(): Side | null {
 }
 
 undoBtn.addEventListener('click', () => {
-  if (pendingPromotion || !activeSetup) return;
+  if (pendingPromotion || hotSeatPerspective.switching || !activeSetup) return;
   cancelAiSearch();
+  hotSeatPerspective.cancel();
   aiLastMove = null;
 
   if (resignedBy) {
@@ -1524,10 +1567,11 @@ undoBtn.addEventListener('click', () => {
 });
 
 resignBtn.addEventListener('click', () => {
-  if (pendingPromotion || isOver() || !activeSetup) return;
+  if (pendingPromotion || hotSeatPerspective.switching || isOver() || !activeSetup) return;
   const side = chooseResigningSide();
   if (!side) return;
   cancelAiSearch();
+  hotSeatPerspective.cancel();
   aiError = false;
   resignedBy = side;
   syncGround(true);
@@ -1540,6 +1584,7 @@ resignBtn.addEventListener('click', () => {
 resetBtn.addEventListener('click', () => {
   if (pendingPromotion || !activeSetup) return;
   cancelAiSearch();
+  hotSeatPerspective.cancel();
   aiLastMove = null;
   resignedBy = null;
   aiError = false;

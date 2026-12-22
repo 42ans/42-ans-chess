@@ -30,6 +30,44 @@ export interface WebLv999Environment {
   deviceMemoryGiB: number | null;
 }
 
+export interface WebLv999DownloadProgress {
+  readonly loadedBytes: number;
+  readonly totalBytes: number;
+  /** Integer from 0 to 100, rounded down from the upstream byte fraction. */
+  readonly percent: number;
+}
+
+/**
+ * Stockfish.js reports download progress over a dedicated MessagePort as
+ * `{ loaded, total, percent, ... }`, where its percentage is a 0..1 fraction.
+ * Keep only finite byte counts and clamp a pre-release to a valid display value.
+ */
+export function parseWebLv999DownloadProgress(payload: unknown): WebLv999DownloadProgress | null {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
+  const record = payload as Record<string, unknown>;
+  const loadedBytes = record.loaded;
+  const totalBytes = record.total;
+  const fraction = record.percent;
+  if (
+    typeof loadedBytes !== 'number'
+    || typeof totalBytes !== 'number'
+    || typeof fraction !== 'number'
+    || !Number.isFinite(loadedBytes)
+    || !Number.isFinite(totalBytes)
+    || !Number.isFinite(fraction)
+    || loadedBytes < 0
+    || totalBytes <= 0
+  ) {
+    return null;
+  }
+  const bounded = Math.min(1, Math.max(0, fraction));
+  return {
+    loadedBytes: Math.min(loadedBytes, totalBytes),
+    totalBytes,
+    percent: Math.floor(bounded * 100),
+  };
+}
+
 export type WebLv999Support =
   | { eligible: true }
   | { eligible: false; notice: string };
