@@ -110,6 +110,7 @@ interface ActiveSearch {
 }
 
 const CLIENT_TIMEOUT_MS = 11_500;
+const API_BASE = `${import.meta.env.BASE_URL}api/engine`;
 
 function newJobId(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -137,7 +138,7 @@ export class NativeChessEngine {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 8_000);
     try {
-      const response = await fetch('/api/engine/status', { cache: 'no-store', signal: controller.signal });
+      const response = await fetch(`${API_BASE}/status`, { cache: 'no-store', signal: controller.signal });
       if (!response.ok) throw new Error(`Lv999 status HTTP ${response.status}`);
       const payload = (await response.json()) as Partial<NativeEngineStatus>;
       if (typeof payload.available !== 'boolean' || typeof payload.summary !== 'string' || !payload.gpu || !payload.timing) {
@@ -161,7 +162,7 @@ export class NativeChessEngine {
     }, CLIENT_TIMEOUT_MS);
     this.active = job;
     try {
-      const response = await fetch('/api/engine/move', {
+      const response = await fetch(`${API_BASE}/move`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fen, level, jobId, multiPv }),
@@ -210,7 +211,7 @@ export class NativeChessEngine {
     this.active = null;
     window.clearTimeout(job.timer);
     job.controller.abort();
-    void fetch('/api/engine/cancel', {
+    void fetch(`${API_BASE}/cancel`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jobId: job.jobId }),
