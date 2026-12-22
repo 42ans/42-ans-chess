@@ -207,20 +207,22 @@ h3 {
 .brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 12px;
   min-width: 0;
   color: var(--c-font);
 }
 
-.brand-mark {
+.brand-logo {
   display: block;
-  width: 32px;
-  height: 32px;
+  width: clamp(180px, 18vw, 232px);
+  height: auto;
   flex: none;
 }
 
 .brand-name {
   margin: 0;
+  padding-left: 12px;
+  border-left: 1px solid #e3e0dd;
   color: var(--c-font);
   font-family: var(--font-ui);
   font-size: 26px;
@@ -1367,16 +1369,16 @@ h3 {
   }
 
   .brand {
-    gap: 7px;
+    gap: 9px;
   }
 
-  .brand-mark {
-    width: 28px;
-    height: 28px;
+  .brand-logo {
+    width: clamp(132px, 43vw, 185px);
   }
 
   .brand-name {
     font-size: 23px;
+    padding-left: 10px;
   }
 
   .btn-header {
@@ -1472,6 +1474,21 @@ h3 {
     width: calc(100% - 32px);
     margin-left: 16px;
     margin-right: 16px;
+  }
+}
+
+@media (max-width: 520px) {
+  .brand-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
   }
 }
 

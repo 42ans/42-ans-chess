@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/logo-horizontal-white.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/brand/logo-horizontal.svg">
+    <img src="assets/brand/logo-horizontal.svg" alt="42ANS Workshop" width="320">
+  </picture>
+</p>
+
 # 42-ans-chess
 
 一个可独立嵌入或自行部署的国际象棋 Web 模块：使用 **Chessground** 处理棋盘交互、**chess.js** 判定规则，支持双方独立的战争迷雾、真人与 AI 对弈、本地浏览器 AI，以及可选的本地 Lv999 原生引擎后端。

@@ -48,7 +48,11 @@ Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源
 
 `src/stockfish.ts` 的浏览器 Lv1–Lv8 参数参考了 [lichess-org/fishnet](https://github.com/lichess-org/fishnet) 的 `SkillLevel` 与 [lichess-org/lila](https://github.com/lichess-org/lila) 的对应调用语义，只写入参数值，没有复制其服务端代码。fishnet 为 GPL-3.0+，lila 为 AGPL-3.0+。
 
-## 4. 随附的许可原文
+## 4. 42ans 品牌图标
+
+`assets/brand/logo-horizontal.svg`、`assets/brand/logo-horizontal-white.svg`、`public/assets/42ans-logo-horizontal.svg` 与 `public/assets/42ans-mark.svg` 来自项目方提供的 42ans 品牌 SVG 包，仅用于标识 42ans／42ANS Workshop。它们不是上述上游第三方组件；AGPL-3.0-or-later 授予的版权许可不包含商标权，42ans 名称与标志的使用仍受项目方品牌规则约束。
+
+## 5. 随附的许可原文
 
 | 文件 | 覆盖内容 |
 | --- | --- |
@@ -60,7 +64,7 @@ Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源
 | `licenses/GPL-2.0.txt` | Cburnett 棋子 GPLv2+ 的 GPLv2 全文 |
 | `licenses/Apache-2.0.txt` | Noto Sans、Roboto 字体及 TypeScript 适用的 Apache License 2.0 全文 |
 
-## 5. 网络提供与再分发
+## 6. 网络提供与再分发
 
 1. **本仓库的自写代码以 AGPL-3.0-or-later 发布。** 修改后通过网站或其他计算机网络向用户提供交互时，应依 AGPLv3 第 13 节向这些用户提供对应源码（Corresponding Source），包括所部署版本的修改和生成、安装所需内容，并保留 `LICENSE`、本清单和上游归属。仅仅公开原始仓库而隐藏实际部署的修改版，不足以履行该义务。
 2. **AGPL 不改变第三方的许可。** Chessground 继续按 GPL-3.0-or-later，Stockfish Lite 继续按 GPLv3，chess.js 继续按 BSD-2-Clause，棋子、字体和美术继续按各自许可。AGPLv3 与 GPLv3 可以按 AGPLv3 第 13 节组合；各组件仍应按自己的许可提供归属、许可文本及源码。
