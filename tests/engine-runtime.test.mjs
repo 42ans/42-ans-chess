@@ -114,6 +114,7 @@ await check('an underpowered device reports Lv999 unavailable and refuses search
   assert.equal(status.lc0.available, false);
   assert.equal(status.lc0.selected, false);
   assert.equal(status.summary, 'Lv999：当前设备不足以支持');
+  assert.equal(status.notice, '当前设备不足以支持 Lv999 展开');
   assert.match(status.reason, /当前设备不足以支持 Lv999，未改用其他引擎或网络/);
   assert.equal(status.timing.stats.count, 0);
   await assert.rejects(

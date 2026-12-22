@@ -115,20 +115,22 @@ export class FogSurface {
   /**
    * Feed the current fog values indexed by chess square (a1 = 0). Colour
    * changes ease from the currently displayed shade, even when another
-   * transition is in flight. A change of viewer or orientation snaps to the
-   * new private view: one player's fog never cross-fades into another's.
+   * transition is in flight. A hot-seat viewer change therefore cross-fades
+   * smoothly from the previous player's displayed fog to the new player's.
+   * Only a board rotation snaps, so its squares never animate in the wrong
+   * places. Reduced motion always snaps.
    */
   setState(values: ArrayLike<number>, orientation: BoardOrientation, viewer: 'w' | 'b'): void {
     const now = performance.now();
-    const resetView =
-      this.viewer !== null && (this.viewer !== viewer || this.orientation !== orientation);
+    const resetOrientation = this.orientation !== null && this.orientation !== orientation;
+    const viewerChanged = this.viewer !== null && this.viewer !== viewer;
     this.viewer = viewer;
     this.orientation = orientation;
-    let changed = resetView;
+    let changed = resetOrientation || viewerChanged;
     for (let index = 0; index < 64; index += 1) {
       const cell = this.cells[index];
       const target = clamp01((values[index] ?? 0) / 2) * 2;
-      if (resetView || this.reducedMotion) {
+      if (resetOrientation || this.reducedMotion) {
         if (cell.value !== target || cell.target !== target) changed = true;
         cell.value = target;
         cell.target = target;

@@ -30,7 +30,14 @@ import {
 import { aggregateWorldRankings } from './ai-ensemble';
 import { deviceAlignedBoardWidth, squareAtClientPoint } from './board-geometry';
 import { FogSurface, type BoardOrientation } from './fog-surface';
-import { LV999_UNSUPPORTED_MESSAGE, NativeChessEngine } from './native-engine';
+import {
+  LV999_BACKEND_UNAVAILABLE_MESSAGE,
+  LV999_UNSUPPORTED_MESSAGE,
+  lv999NoticeFor,
+} from './lv999-notice';
+import { NativeChessEngine } from './native-engine';
+import { boardOrientation as orientationForSetup, viewingSide as viewForSetup } from './perspective';
+import { reconcileLv999Fog, toggleFogChoice } from './setup-fog';
 import { StockfishEngine, isAiLevel, type AiLevel, type StockfishMoveResult } from './stockfish';
 
 type Side = ChessColor;
@@ -42,6 +49,8 @@ interface PlayerSetup {
   kind: PlayerKind;
   level: AiLevel;
   fog: boolean;
+  /** True only after the player explicitly enabled fog on a non-Lv999 AI tier. */
+  fogEnabledByPlayer: boolean;
 }
 
 interface AiSearchTiming {
@@ -71,8 +80,8 @@ const FOG_AI_CANDIDATES = 8;
 const FOG_LOCK_MESSAGE = 'Lv999 无视战争迷雾';
 const ENDGAME_GLYPHS = endgameGlyphs(4);
 const DEFAULT_SETUP: GameSetup = {
-  w: { kind: 'human', level: 1, fog: true },
-  b: { kind: 'ai', level: 1, fog: true },
+  w: { kind: 'human', level: 1, fog: false, fogEnabledByPlayer: false },
+  b: { kind: 'ai', level: 1, fog: false, fogEnabledByPlayer: false },
 };
 
 const HUMAN_ICON = `
@@ -172,6 +181,7 @@ let announcementTimer: number | undefined;
 let copyFeedbackTimer: number | undefined;
 /** null while asking the local backend; true only after BT4 reports ready. */
 let lv999Available: boolean | null = null;
+let lv999Notice = LV999_UNSUPPORTED_MESSAGE;
 let lv999StatusRequestId = 0;
 
 /* ───────────────────────── Small helpers ───────────────────────── */
@@ -324,16 +334,13 @@ function kingSquare(side: Side): Key | undefined {
   return undefined;
 }
 
-function boardOrientation(): 'white' | 'black' {
-  if (activeSetup && activeSetup.w.kind === 'ai' && activeSetup.b.kind === 'human') return 'black';
-  return 'white';
+function boardOrientation(): BoardOrientation {
+  return orientationForSetup(activeSetup);
 }
 
-/** One human sees that human's private fog; hot-seat follows the side to move. */
+/** A sole human keeps their view; AI vs AI stays on White; hot-seat follows turn. */
 function viewingSide(): Side {
-  if (!activeSetup) return 'w';
-  const humans = (['w', 'b'] as const).filter((side) => activeSetup?.[side].kind === 'human');
-  return humans.length === 1 ? humans[0] : (chess.turn() as Side);
+  return viewForSetup(activeSetup, chess.turn() as Side);
 }
 
 /** Lv999 always receives the full position and therefore ignores war fog. */
@@ -1147,7 +1154,7 @@ function syncLv999Availability(): void {
     const notice = side === 'w' ? whiteLv999Notice : blackLv999Notice;
     const maxChoice = picker.querySelector<HTMLElement>('.level-choice-max');
     const copy = notice.querySelector<HTMLElement>('.lv999-notice-copy');
-    if (copy) copy.textContent = LV999_UNSUPPORTED_MESSAGE;
+    if (copy) copy.textContent = lv999Notice;
     maxChoice?.classList.toggle('is-unavailable', unavailable);
 
     const showNotice = unavailable && usesLv999(side);
@@ -1164,9 +1171,11 @@ async function refreshLv999Availability(): Promise<void> {
     const status = await nativeEngine.getStatus();
     if (requestId !== lv999StatusRequestId) return;
     lv999Available = status.available;
+    lv999Notice = lv999NoticeFor(status) ?? LV999_UNSUPPORTED_MESSAGE;
   } catch {
     if (requestId !== lv999StatusRequestId) return;
     lv999Available = false;
+    lv999Notice = LV999_BACKEND_UNAVAILABLE_MESSAGE;
   }
   syncLv999Availability();
 }
@@ -1190,16 +1199,17 @@ function pulseFogLock(side: Side): void {
 }
 
 /**
- * A fog switch is only locked for active AI Lv999. If that side still had fog
- * on, selecting Lv999 turns it off, opens its extra-rules panel, and explains
- * the forced transition. Changing away leaves the switch off but operable.
+ * A fog switch is only locked for active AI Lv999. Selecting Lv999 always
+ * turns that side's fog off. Only when the player had explicitly enabled fog
+ * through another AI tier does the panel open automatically and explain the
+ * forced transition. Default-off fog needs no explanation; changing away
+ * leaves the switch off but operable.
  */
 function syncFogControls(): void {
   let forcedOff: Side | null = null;
   for (const side of ['w', 'b'] as const) {
     const locked = lv999DisablesFog(side);
-    if (locked && draftSetup[side].fog) {
-      draftSetup[side].fog = false;
+    if (reconcileLv999Fog(draftSetup[side])) {
       extraRules[side].open = true;
       forcedOff = side;
     }
@@ -1233,6 +1243,7 @@ function readDraftFromForm(): void {
       kind: kindInput?.value === 'ai' ? 'ai' : 'human',
       level: isAiLevel(rawLevel) ? rawLevel : 1,
       fog: draftSetup[side].fog,
+      fogEnabledByPlayer: draftSetup[side].fogEnabledByPlayer,
     };
   }
   syncLevelRows();
@@ -1339,7 +1350,7 @@ for (const side of ['w', 'b'] as const) {
       pulseFogLock(side);
       return;
     }
-    draftSetup[side].fog = !draftSetup[side].fog;
+    toggleFogChoice(draftSetup[side]);
     syncFogControls();
   });
 }
@@ -1348,7 +1359,7 @@ setupForm.addEventListener('submit', (event) => {
   event.preventDefault();
   readDraftFromForm();
   if (lv999BlocksStart()) {
-    if (lv999Available === false) announce(LV999_UNSUPPORTED_MESSAGE);
+    if (lv999Available === false) announce(lv999Notice);
     return;
   }
   startNewGame(draftSetup);

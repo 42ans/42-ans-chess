@@ -7,9 +7,6 @@
  */
 import type { EngineCandidate } from './ai-move';
 
-/** Exact product copy shown when this device cannot run the BT4-only tier. */
-export const LV999_UNSUPPORTED_MESSAGE = '当前设备不足以支持 Lv999 展开';
-
 export interface NativeGpuInfo {
   detected: boolean;
   name?: string;
@@ -58,6 +55,11 @@ export interface NativeEngineStatus {
   backendLabel: string;
   selectedBy: 'auto' | 'override';
   reason: string;
+  /**
+   * Optional user-facing notice for an unavailable deployment. It distinguishes
+   * a missing native backend from a probed device that misses the GPU gate.
+   */
+  notice?: string | null;
   gpu: NativeGpuInfo;
   timing: {
     targetMoveMs: number;

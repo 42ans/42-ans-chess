@@ -218,6 +218,7 @@ function errorMessage(error) {
 export async function createEngineRuntime(options = {}) {
   const gpu = (options.detectGpu ?? detectGpu)();
   const notes = [];
+  let unavailableNotice = 'Lv999 原生引擎当前不可用，请改用 Lv1–Lv8。';
   let engine = null;
   let selected = null;
   let plan = null;
@@ -323,6 +324,7 @@ export async function createEngineRuntime(options = {}) {
   // Lv999 is BT4-only. No other engine or network is loaded on failure.
   if (!gpu.qualified) {
     notes.push('当前设备没有达到 Lv999 显存门槛的 NVIDIA CUDA 显卡。');
+    unavailableNotice = '当前设备不足以支持 Lv999 展开';
   } else if (!existsSync(LC0_BINARY)) {
     notes.push('缺少 Lv999 所需的 Lc0 CUDA 运行时。');
   } else {
@@ -370,6 +372,12 @@ export async function createEngineRuntime(options = {}) {
       backendLabel: plan?.backendLabel ?? '',
       selectedBy: 'auto',
       reason,
+      notice:
+        Boolean(engine?.ready) && !stopping
+          ? null
+          : stopping
+            ? 'Lv999 服务正在停止。'
+            : unavailableNotice,
       gpu,
       gpuPolicy: GPU_QUALIFICATION,
       timing: {

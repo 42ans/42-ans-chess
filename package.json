@@ -16,7 +16,9 @@
     "test:geometry": "node tests/board-geometry.test.mjs",
     "test:fog": "node tests/fog-chess.test.mjs",
     "test:runtime": "node tests/engine-runtime.test.mjs",
-    "test": "npm run test:ai-move && npm run test:ai-ensemble && npm run test:geometry && npm run test:fog && npm run test:runtime"
+    "test": "npm run test:ai-move && npm run test:ai-ensemble && npm run test:geometry && npm run test:perspective && npm run test:setup && npm run test:fog && npm run test:runtime",
+    "test:setup": "node tests/setup-ui.test.mjs",
+    "test:perspective": "node tests/perspective.test.mjs"
   },
   "dependencies": {
     "@lichess-org/chessground": "10.5.0",
