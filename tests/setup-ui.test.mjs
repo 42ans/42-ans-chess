@@ -8,6 +8,7 @@ import {
   LV999_BACKEND_UNAVAILABLE_MESSAGE,
   lv999NoticeFor,
 } from '../src/lv999-notice.ts';
+import { SETUP_REQUIRED_MESSAGE, canDismissSetup } from '../src/setup-dialog.ts';
 
 let checks = 0;
 function check(name, run) {
@@ -79,6 +80,12 @@ check('returning from Lv999 leaves fog off until a fresh activation on another A
   toggleFogChoice(draft);
   assert.equal(draft.fog, false);
   assert.equal(draft.fogEnabledByPlayer, false);
+});
+
+check('initial setup is mandatory until a game has actually started', () => {
+  assert.equal(canDismissSetup(false), false);
+  assert.equal(canDismissSetup(true), true);
+  assert.equal(SETUP_REQUIRED_MESSAGE, '请先完成对局设置并开始对局。');
 });
 
 check('availability copy distinguishes deployment state from a probed device gate', () => {

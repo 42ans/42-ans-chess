@@ -47,6 +47,7 @@ import {
 } from './perspective';
 import { promotionOverlayLayout, type PromotionRole } from './promotion-ui';
 import { reconcileLv999Fog, toggleFogChoice } from './setup-fog';
+import { SETUP_REQUIRED_MESSAGE, canDismissSetup } from './setup-dialog';
 import { StockfishEngine, isAiLevel, type AiLevel, type StockfishMoveResult } from './stockfish';
 import { WEB_LV999_CONFIG, WebLv999Engine, webLv999FailureMessage } from './web-lv999';
 
@@ -218,7 +219,7 @@ function pieceUrl(file: string): string {
 }
 
 function actorName(player: PlayerSetup): string {
-  if (player.kind !== 'ai') return '真人';
+  if (player.kind !== 'ai') return '人类';
   if (player.level === 999) return 'AI Lv999';
   return `Stockfish Lv${player.level}`;
 }
@@ -1382,6 +1383,7 @@ function openSetup(): void {
   extraRules.w.open = false;
   extraRules.b.open = false;
   writeDraftToForm();
+  setupCloseBtn.hidden = !canDismissSetup(activeSetup !== null);
   dialogOpen = true;
   cancelAiSearch();
   syncGround(true);
@@ -1394,6 +1396,12 @@ function openSetup(): void {
 
 function closeSetup(): void {
   if (!setupDialog.open) return;
+  // The initial setup is mandatory: there is no started game underneath it.
+  // Ignore the close button, Escape and backdrop clicks until Start is used.
+  if (!canDismissSetup(activeSetup !== null)) {
+    announce(SETUP_REQUIRED_MESSAGE);
+    return;
+  }
   const returnTarget = setupReturnFocus;
   setupDialog.close();
   dialogOpen = false;
@@ -1401,15 +1409,10 @@ function closeSetup(): void {
   syncGround(true);
   renderAll();
 
-  if (activeSetup) {
-    const summary = '已关闭对局设置，返回当前对局。';
-    if (!maybeStartAiTurn(summary)) announce(summary);
-    const target = returnTarget?.isConnected && !returnTarget.hidden ? returnTarget : newGameBtn;
-    target.focus({ preventScroll: true });
-  } else {
-    announce('对局尚未开始。选择“开始对局”可重新设置。');
-    startBtn.focus({ preventScroll: true });
-  }
+  const summary = '已关闭对局设置，返回当前对局。';
+  if (!maybeStartAiTurn(summary)) announce(summary);
+  const target = returnTarget?.isConnected && !returnTarget.hidden ? returnTarget : newGameBtn;
+  target.focus({ preventScroll: true });
 }
 
 function openAbout(): void {

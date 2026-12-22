@@ -52,15 +52,21 @@ Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源
 
 `src/stockfish.ts` 的浏览器 Lv1–Lv8 参数参考了 [lichess-org/fishnet](https://github.com/lichess-org/fishnet) 的 `SkillLevel` 与 [lichess-org/lila](https://github.com/lichess-org/lila) 的对应调用语义，只写入参数值，没有复制其服务端代码。fishnet 为 GPL-3.0+，lila 为 AGPL-3.0+。
 
-## 4. 42ans 品牌图标
+## 4. 第一方美术署名：列步兵枪图形
+
+“黑线列步兵”“白线列步兵”棋子资产中的**枪图形由图尔原创**。权利人于 2026-12-22 确认：枪图形（包括修复版枪稿及最终 SVG 中 `musket-above-pawn` 组内的 9 条前景路径）按 **AGPL-3.0-or-later** 授权发布，许可原文见根目录 [LICENSE](LICENSE)，官方许可页见 [GNU AGPL v3](https://www.gnu.org/licenses/agpl-3.0.html)。署名应保留为“图尔”，不能改写为 42ANS Workshop、42Ans 或 Colin M.L. Burnett。
+
+列步兵的兵图形则逐字符沿用 Colin M.L. Burnett 的 Cburnett 普通兵，继续按 **GPLv2+**；图尔的授权仅覆盖枪图形，不改变兵图形的许可。两枚列步兵 SVG 是分层许可的合成作品，应逐层写为“枪图形 © 图尔，AGPL-3.0-or-later；兵图形 © Colin M.L. Burnett，GPLv2+”，不可将整个文件标为纯 AGPL 或 CC BY-SA。资产目录的 `许可与署名.md`、两枚 SVG 的元数据与图层注释、生成器及数值底稿均记录同一署名与许可。
+
+## 5. 42ans 品牌图标
 
 `assets/brand/logo-horizontal.svg`、`assets/brand/logo-horizontal-white.svg`、`public/assets/42ans-logo-horizontal.svg` 与 `public/assets/42ans-mark.svg` 来自项目方提供的 42ans 品牌 SVG 包，仅用于标识 42ans／42ANS Workshop。它们不是上述上游第三方组件；AGPL-3.0-or-later 授予的版权许可不包含商标权，42ans 名称与标志的使用仍受项目方品牌规则约束。
 
-## 5. 随附的许可原文
+## 6. 随附的许可原文
 
 | 文件 | 覆盖内容 |
 | --- | --- |
-| `LICENSE` | 本项目自写或修改部分的 AGPL-3.0-or-later；GNU AGPLv3 全文 |
+| `LICENSE` | 本项目自写或修改部分，以及图尔原创并按 AGPL-3.0-or-later 发布的列步兵枪图形；GNU AGPLv3 全文 |
 | `licenses/Chessground-GPL-3.0-or-later.txt` | Chessground 的 GPL-3.0-or-later 许可原文（亦覆盖其终局徽标） |
 | `licenses/Stockfish-GPL-3.0.txt` | Stockfish 19 Lite JS/WASM、完整多线程 JS/WASM 及可选原生 Stockfish 19 后端的 GPLv3 全文 |
 | `licenses/chess.js-BSD-2-Clause.txt` | chess.js 的 BSD 2-Clause 版权与免责声明 |
@@ -68,9 +74,9 @@ Lite 引擎使用内置 NNUE 小网络，不依赖 `SharedArrayBuffer` 或跨源
 | `licenses/GPL-2.0.txt` | Cburnett 棋子 GPLv2+ 的 GPLv2 全文 |
 | `licenses/Apache-2.0.txt` | Noto Sans、Roboto 字体及 TypeScript 适用的 Apache License 2.0 全文 |
 
-## 6. 网络提供与再分发
+## 7. 网络提供与再分发
 
-1. **本仓库的自写代码以 AGPL-3.0-or-later 发布。** 修改后通过网站或其他计算机网络向用户提供交互时，应依 AGPLv3 第 13 节向这些用户提供对应源码（Corresponding Source），包括所部署版本的修改和生成、安装所需内容，并保留 `LICENSE`、本清单和上游归属。仅仅公开原始仓库而隐藏实际部署的修改版，不足以履行该义务。
+1. **本仓库的自写代码以 AGPL-3.0-or-later 发布；列步兵枪图形（图尔原创）亦经权利人确认按该许可发布。** 修改后通过网站或其他计算机网络向用户提供交互时，应依 AGPLv3 第 13 节向这些用户提供对应源码（Corresponding Source），包括所部署版本的修改和生成、安装所需内容，并保留 `LICENSE`、本清单和上游归属。仅仅公开原始仓库而隐藏实际部署的修改版，不足以履行该义务。
 2. **AGPL 不改变第三方的许可。** Chessground 继续按 GPL-3.0-or-later，Stockfish Lite 与完整多线程 WASM 继续按 GPLv3，chess.js 继续按 BSD-2-Clause，棋子、字体和美术继续按各自许可。AGPLv3 与 GPLv3 可以按 AGPLv3 第 13 节组合；各组件仍应按自己的许可提供归属、许可文本及源码。
 3. **构建产物不是新的专有层。** `dist/` 中的前端 bundle 含 GPL/AGPL 覆盖的 Chessground、lila 样式参考及原创模块；再分发构建产物或通过网络提供服务时应一并遵守这些义务。`dist/` 本身被忽略，由源码重新生成。
 4. **Lv999 原生二进制需按 GPLv3 分发。** 本仓库只提供控制代码，没有原生 Stockfish 可执行文件。若在玩家本地安装包、企业镜像或其他分发物中附带官方 Stockfish 19 二进制，应同时履行 GPLv3 的源码与许可提供义务，并保留上游归属；本项目的自写控制代码仍按 AGPL-3.0-or-later 提供。在线部署完整多线程 Stockfish.js 时，同样应向上游对应版本提供源码获取途径、保留版权头并随构建发布本清单与许可文本；本项目通过固定的 Stockfish.js 发行版本和可复核 SHA-256 保持对应关系。

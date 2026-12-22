@@ -75,7 +75,7 @@
 
     <dialog class="setup-dialog" id="setup-dialog" aria-labelledby="setup-title" aria-describedby="setup-desc">
       <div class="setup-shell">
-        <button class="setup-close" id="setup-close" type="button" aria-label="关闭对局设置">
+        <button class="setup-close" id="setup-close" type="button" aria-label="关闭对局设置" hidden>
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
@@ -85,7 +85,7 @@
         </header>
         <form class="setup-form" id="setup-form" novalidate>
           <div class="setup-body">
-            <p class="sr-only" id="setup-desc">白方与黑方可分别设为真人和本地 AI，AI 档位为 Lv1 到 Lv8 或 Lv999。每方的额外规则中可开启或关闭战争迷雾。Lv999 无视战争迷雾。</p>
+            <p class="sr-only" id="setup-desc">白方与黑方可分别设为人类或本地 AI，AI 档位为 Lv1 到 Lv8 或 Lv999。每方的额外规则中可开启或关闭战争迷雾。Lv999 无视战争迷雾。</p>
 
             <section class="side-setup" aria-labelledby="white-setup-title">
               <div class="side-setup-head">
@@ -98,7 +98,7 @@
                 <div class="segmented" role="radiogroup" aria-label="白方类型">
                   <label class="segment">
                     <input type="radio" name="white-kind" value="human" checked />
-                    <span>真人</span>
+                    <span>人类</span>
                   </label>
                   <label class="segment">
                     <input type="radio" name="white-kind" value="ai" />
@@ -160,7 +160,7 @@
                 <div class="segmented" role="radiogroup" aria-label="黑方类型">
                   <label class="segment">
                     <input type="radio" name="black-kind" value="human" />
-                    <span>真人</span>
+                    <span>人类</span>
                   </label>
                   <label class="segment">
                     <input type="radio" name="black-kind" value="ai" checked />
@@ -250,6 +250,19 @@
               <dd><a href="https://github.com/42ans/42-ans-chess" target="_blank" rel="noopener noreferrer">github.com/42ans/42-ans-chess</a></dd>
             </div>
           </dl>
+          <section class="about-artworks" aria-labelledby="about-artworks-title">
+            <h3 class="about-artworks-title" id="about-artworks-title">列步兵美术署名</h3>
+            <dl class="about-facts">
+              <div class="about-row">
+                <dt>枪图形：</dt>
+                <dd><strong>图尔</strong>原创，<a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener noreferrer">AGPL-3.0-or-later</a></dd>
+              </div>
+              <div class="about-row">
+                <dt>兵图形：</dt>
+                <dd>Colin M.L. Burnett，<a href="https://github.com/42ans/42-ans-chess/blob/main/licenses/GPL-2.0.txt" target="_blank" rel="noopener noreferrer">GPLv2+</a></dd>
+              </div>
+            </dl>
+          </section>
         </div>
       </div>
     </dialog>

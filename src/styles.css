@@ -763,6 +763,22 @@ h3 {
   margin: 0;
 }
 
+.about-artworks {
+  margin-top: 17px;
+  padding-top: 15px;
+  border-top: 1px solid var(--c-border-soft);
+}
+
+.about-artworks-title {
+  margin: 0 0 10px;
+  color: var(--c-font-dim);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+}
+
 .about-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -782,6 +798,10 @@ h3 {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.about-row strong {
+  font-weight: 500;
 }
 
 .about-row a {
